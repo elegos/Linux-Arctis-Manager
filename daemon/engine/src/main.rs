@@ -514,10 +514,23 @@ async fn run_device(
                     }
                 }
             }
+            // Siblings not in the persisted map take the device's current
+            // value (the init sync read already populated `status`), else
+            // their range minimum, so the codec receives a complete struct.
+            let device_status = app_state
+                .lock()
+                .await
+                .devices
+                .get(&info.hidraw_path)
+                .map(|e| e.status.clone())
+                .unwrap_or_default();
             for (api_name, partial) in api_groups {
-                // Fill any sibling fields not in the persisted map with their
-                // range minimum (or 0) so the codec receives a complete struct.
-                let values = dbus::build_write_values_with_defaults(&config, &api_name, partial);
+                let values = dbus::build_write_values_with_defaults(
+                    &config,
+                    &api_name,
+                    partial,
+                    &device_status,
+                );
                 let _ = cmd_tx
                     .send(DeviceCommand::WriteApi { api_name, values })
                     .await;

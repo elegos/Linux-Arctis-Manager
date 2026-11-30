@@ -2537,13 +2537,17 @@ pub(crate) fn build_write_values(
 /// already-parsed field values (used during persisted-settings re-apply).
 ///
 /// Unlike `build_write_values`, there is no "changed field" — the caller
-/// supplies whatever subset it has, keyed by wire field name.  Any non-constant field absent from
-/// `partial` is filled with its range minimum (or 0 for fields without a
-/// range), so the codec always receives a complete struct.
+/// supplies whatever subset it has, keyed by wire field name.  Any non-constant
+/// field absent from `partial` is filled, in order, from the device's current
+/// value in `status` (what the startup sync read just reported, so a partial
+/// replay doesn't clobber siblings the user never touched), then from its
+/// range minimum (or 0 for fields without a range), so the codec always
+/// receives a complete struct.
 pub(crate) fn build_write_values_with_defaults(
     config: &DeviceConfig,
     api_name: &str,
     mut partial: HashMap<String, FieldValue>,
+    status: &HashMap<String, serde_json::Value>,
 ) -> HashMap<String, FieldValue> {
     let Some(structs) = config.structs.as_ref() else {
         return partial;
@@ -2554,6 +2558,16 @@ pub(crate) fn build_write_values_with_defaults(
 
     for fdef in outgoing_fields(struct_def, structs) {
         if fdef.constant.is_some() || partial.contains_key(&fdef.name) {
+            continue;
+        }
+        let from_status = status
+            .get(fdef.setting_key())
+            .and_then(|obj| obj.get("value"))
+            .and_then(|v| {
+                parse_setting_value(config, api_name, fdef.setting_key(), &v.to_string())
+            });
+        if let Some(fv) = from_status {
+            partial.insert(fdef.name.clone(), fv);
             continue;
         }
         let range_min_u64 = fdef
@@ -2635,6 +2649,7 @@ pub(crate) fn resolve_action_write(
         config,
         action_name,
         partial,
+        &HashMap::new(),
     ))
 }
 
@@ -3245,6 +3260,54 @@ apis:
         );
         assert!(matches!(values.get("level"), Some(FieldValue::U8(9))));
         assert!(matches!(values.get("state"), Some(FieldValue::U8(1))));
+    }
+
+    #[test]
+    fn replay_fills_unpersisted_siblings_from_the_device_status() {
+        // Only `level` was persisted; `state` must come from what the device
+        // just reported, not from the range minimum (an equalizer replayed
+        // with one saved field would otherwise zero every other band).
+        let config = status_field_config();
+        let mut status = HashMap::new();
+        status.insert(
+            "boom_sidetone_state".to_string(),
+            serde_json::json!({"value": 1, "type": "uint8"}),
+        );
+        let mut partial = HashMap::new();
+        partial.insert("level".to_string(), FieldValue::U8(9));
+        let values =
+            build_write_values_with_defaults(&config, "boom_mic_sidetone", partial, &status);
+        assert!(matches!(values.get("level"), Some(FieldValue::U8(9))));
+        assert!(matches!(values.get("state"), Some(FieldValue::U8(1))));
+    }
+
+    #[test]
+    fn replay_persisted_value_wins_over_device_status() {
+        let config = status_field_config();
+        let mut status = HashMap::new();
+        status.insert(
+            "boom_sidetone_level".to_string(),
+            serde_json::json!({"value": 2, "type": "uint8"}),
+        );
+        let mut partial = HashMap::new();
+        partial.insert("level".to_string(), FieldValue::U8(9));
+        let values =
+            build_write_values_with_defaults(&config, "boom_mic_sidetone", partial, &status);
+        assert!(matches!(values.get("level"), Some(FieldValue::U8(9))));
+    }
+
+    #[test]
+    fn replay_falls_back_to_range_minimum_without_device_status() {
+        let config = status_field_config();
+        let mut partial = HashMap::new();
+        partial.insert("level".to_string(), FieldValue::U8(9));
+        let values = build_write_values_with_defaults(
+            &config,
+            "boom_mic_sidetone",
+            partial,
+            &HashMap::new(),
+        );
+        assert!(matches!(values.get("state"), Some(FieldValue::U8(0))));
     }
 
     #[test]

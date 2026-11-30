@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Arctis Pro Wireless now connects: the HID access helper accepts its HID-only control device (1038:1290, whose audio is on the sibling device 1038:1294), the daemon reads its settings and battery and saves settings to the base station on shutdown, and audio goes to the stereo game output instead of the mono chat one.
+- Re-applying saved settings on reconnect no longer resets the settings you never changed in the same group (for example the other equalizer bands) to their minimum: they keep the value the device just reported.
 
 ## [3.0.0-beta5]
 
