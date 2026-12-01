@@ -18,6 +18,8 @@ pub struct DeviceInfo {
     pub pid: u16,
     /// USB interface number from udev's `ID_USB_INTERFACE_NUM`, if available.
     pub interface_num: Option<u8>,
+    /// USB product string (sysfs `product`), absent on remove events.
+    pub product_name: Option<String>,
 }
 
 #[derive(Debug)]
@@ -61,6 +63,7 @@ pub async fn watch(
                     vid,
                     pid,
                     interface_num: usb_interface_num(&dev),
+                    product_name: usb_product_name(&dev),
                 };
                 match event.event_type() {
                     EventType::Add => {
@@ -101,6 +104,7 @@ pub fn scan_existing(pid_allowlist: &[u16]) -> std::io::Result<Vec<DeviceInfo>> 
                     vid,
                     pid,
                     interface_num: usb_interface_num(&dev),
+                    product_name: usb_product_name(&dev),
                 })
             } else {
                 None
@@ -172,6 +176,15 @@ fn usb_interface_num(dev: &Device) -> Option<u8> {
         .ok()??;
     let s = iface_dev.attribute_value("bInterfaceNumber")?.to_str()?;
     parse_hex_interface_num(s)
+}
+
+/// Read the USB product string from the parent USB device's sysfs `product`.
+fn usb_product_name(dev: &Device) -> Option<String> {
+    let usb_dev = dev
+        .parent_with_subsystem_devtype("usb", "usb_device")
+        .ok()??;
+    let s = usb_dev.attribute_value("product")?.to_str()?.trim();
+    (!s.is_empty()).then(|| s.to_string())
 }
 
 /// Parse udev's `HID_ID` property (`BBBB:VVVVVVVV:PPPPPPPP`, all hex) into

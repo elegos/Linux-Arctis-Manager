@@ -1,6 +1,6 @@
 extends: base_arctis_nova_elite
 
-# Both PIDs are protocol-identical (confirmed by diff, no struct/api/sync_event
+# The first two PIDs are protocol-identical (confirmed by diff, no struct/api/sync_event
 # differences at all) — standard and the "sng" cosmetic/regional SKU.
 
 # `on_ear_sidetone` (a second, detachable on-ear mic's sidetone path) lives
@@ -38,6 +38,11 @@ device:
     - product_id: 0x2270
       name: "Arctis Nova Elite SNG"
       bootloader_pid: 0x2271
+    # Base station reported in #88. Protocol not yet confirmed to match the
+    # others, and its bootloader PID is unknown (0x2273 by the +1 pattern, but
+    # unverified), so bootloader_pid is deliberately omitted.
+    - product_id: 0x2272
+      name: "Arctis Nova Elite"
 
   hid:
     usage_page: 0xFFC0

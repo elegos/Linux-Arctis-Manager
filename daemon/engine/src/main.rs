@@ -85,6 +85,25 @@ pub fn load_configs_from_dirs(dirs: &[&Path]) -> Vec<Arc<DeviceConfig>> {
     configs
 }
 
+/// Normalise a device name for comparison: lowercase, without the vendor prefix.
+fn normalize_name(s: &str) -> String {
+    let l = s.trim().to_lowercase();
+    l.strip_prefix("steelseries ").unwrap_or(&l).to_string()
+}
+
+/// Whether `name` equals the config's device name or one of its variant names.
+fn name_matches(cfg: &DeviceConfig, name: &str) -> bool {
+    let want = normalize_name(name);
+    let Some(d) = cfg.device.as_ref() else {
+        return false;
+    };
+    d.name.as_deref().is_some_and(|n| normalize_name(n) == want)
+        || d.variants
+            .iter()
+            .flatten()
+            .any(|v| v.name.as_deref().is_some_and(|n| normalize_name(n) == want))
+}
+
 /// Return the first config whose PID matches `pid`.
 ///
 /// When `interface_num` is provided, a config that specifies a matching
@@ -92,11 +111,12 @@ pub fn load_configs_from_dirs(dirs: &[&Path]) -> Vec<Arc<DeviceConfig>> {
 /// headset is off and only a non-command interface is enumerated by udev), the
 /// check falls back to PID-only so that the reconnect loop can still start and
 /// will succeed once the headset powers on.
-fn find_config(
-    configs: &[Arc<DeviceConfig>],
+fn find_config<'a>(
+    configs: &'a [Arc<DeviceConfig>],
     pid: u16,
     interface_num: Option<u8>,
-) -> Option<&Arc<DeviceConfig>> {
+    product_name: Option<&str>,
+) -> Option<&'a Arc<DeviceConfig>> {
     let pid_matches = |c: &&Arc<DeviceConfig>| {
         c.device
             .as_ref()
@@ -123,6 +143,35 @@ fn find_config(
 
     if preferred.is_some() {
         return preferred;
+    }
+
+    // No config knows this PID (e.g. a new hardware revision of a known
+    // product): fall back to the USB product string, which SteelSeries keeps
+    // identical across revisions. Only accepted on the command interface so a
+    // sibling interface does not start a task of its own.
+    if !configs.iter().any(|c| pid_matches(&c)) {
+        if let Some(name) = product_name {
+            let by_name = configs.iter().find(|c| {
+                name_matches(c, name)
+                    && match (
+                        interface_num,
+                        c.device
+                            .as_ref()
+                            .and_then(|d| d.hid.as_ref())
+                            .and_then(|h| h.command_interface.as_ref()),
+                    ) {
+                        (Some(iface), Some(cmd)) => cmd.interface == iface,
+                        _ => true,
+                    }
+            });
+            if by_name.is_some() {
+                warn!(
+                    "PID {pid:#06x} is unknown; matched config by product name \"{name}\" — \
+                     add the PID to the config's variants for full support"
+                );
+                return by_name;
+            }
+        }
     }
 
     // Fallback: PID match only — wrong interface, but better than skipping
@@ -1243,7 +1292,12 @@ async fn run_main_loop(
             let _ = signal_tx.send(SignalEvent::DeviceFirmwareUpdateMode { pid: dev.pid, name });
             continue;
         }
-        if let Some(cfg) = find_config(&configs, dev.pid, dev.interface_num) {
+        if let Some(cfg) = find_config(
+            &configs,
+            dev.pid,
+            dev.interface_num,
+            dev.product_name.as_deref(),
+        ) {
             let name = cfg
                 .device
                 .as_ref()
@@ -1314,7 +1368,7 @@ async fn run_main_loop(
                             });
                             continue;
                         }
-                        if let Some(cfg) = find_config(&configs, dev.pid, dev.interface_num) {
+                        if let Some(cfg) = find_config(&configs, dev.pid, dev.interface_num, dev.product_name.as_deref()) {
                             let cmd_iface = cfg
                                 .device
                                 .as_ref()
@@ -1606,6 +1660,98 @@ mod tests {
             }),
             ..Default::default()
         })
+    }
+
+    fn named_config(name: &str, variant: &str, pid: u16, iface: u8) -> Arc<DeviceConfig> {
+        Arc::new(DeviceConfig {
+            device: Some(DeviceSection {
+                name: Some(name.to_string()),
+                variants: Some(vec![DeviceVariant {
+                    name: Some(variant.to_string()),
+                    product_id: pid,
+                    bootloader_pid: None,
+                }]),
+                hid: Some(device_config::HidConfig {
+                    command_interface: Some(device_config::HidInterface {
+                        interface: iface,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn find_config_matches_unknown_pid_by_variant_name() {
+        let configs = vec![named_config(
+            "SteelSeries Arctis Nova Elite",
+            "Arctis Nova Elite",
+            0x2244,
+            3,
+        )];
+        let got = find_config(&configs, 0x2272, Some(3), Some("Arctis Nova Elite"));
+        assert!(got.is_some());
+    }
+
+    #[test]
+    fn find_config_name_match_ignores_case_and_vendor_prefix() {
+        let configs = vec![named_config(
+            "SteelSeries Arctis Nova Elite",
+            "Arctis Nova Elite",
+            0x2244,
+            3,
+        )];
+        assert!(find_config(
+            &configs,
+            0x2272,
+            Some(3),
+            Some("steelseries arctis nova elite")
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn find_config_name_match_requires_command_interface() {
+        let configs = vec![named_config(
+            "SteelSeries Arctis Nova Elite",
+            "Arctis Nova Elite",
+            0x2244,
+            3,
+        )];
+        assert!(find_config(&configs, 0x2272, Some(4), Some("Arctis Nova Elite")).is_none());
+    }
+
+    #[test]
+    fn find_config_name_match_is_exact() {
+        let configs = vec![named_config(
+            "SteelSeries Arctis Nova Elite",
+            "Arctis Nova Elite",
+            0x2244,
+            3,
+        )];
+        assert!(find_config(&configs, 0x2272, Some(3), Some("Arctis Nova")).is_none());
+        assert!(find_config(&configs, 0x2272, Some(3), None).is_none());
+    }
+
+    #[test]
+    fn find_config_prefers_pid_match_over_name() {
+        let configs = vec![
+            named_config("Other", "Arctis Nova Elite", 0x1111, 3),
+            named_config(
+                "SteelSeries Arctis Nova Elite",
+                "Arctis Nova Elite",
+                0x2244,
+                3,
+            ),
+        ];
+        let got = find_config(&configs, 0x2244, Some(3), Some("Arctis Nova Elite")).unwrap();
+        assert_eq!(
+            got.device.as_ref().unwrap().name.as_deref(),
+            Some("SteelSeries Arctis Nova Elite")
+        );
     }
 
     #[test]
