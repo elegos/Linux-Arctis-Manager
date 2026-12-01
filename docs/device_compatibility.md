@@ -25,7 +25,7 @@ For per-device known gaps (what's modelled but not yet wired up, what's still un
 | SteelSeries Arctis Nova 7 | `0x2202`, `0x227A`, `0x223A`, `0x2206`, `0x2258` | battery, bluetooth, chatmix, custom_eq, microphone |
 | SteelSeries Arctis Nova 7 (Gen 2 protocol) | `0x227E`, `0x229E`, `0x2298`, `0x22A1`, `0x22A5`, `0x22AD`, `0x22A7`, `0x22AB`, `0x22A9` | battery, bluetooth, chatmix, custom_eq, microphone |
 | SteelSeries Arctis Nova 7P | `0x220A` | battery, bluetooth, chatmix, custom_eq, microphone |
-| SteelSeries Arctis Nova Elite | `0x2244`, `0x2270` | battery, bluetooth, chatmix, custom_eq, microphone, noise_cancelling |
+| SteelSeries Arctis Nova Elite | `0x2244`, `0x2270`, `0x2272` | battery, bluetooth, chatmix, custom_eq, microphone, noise_cancelling |
 | SteelSeries Arctis Nova Pro | `0x12CB`, `0x12FA`, `0x12CD` | chatmix, custom_eq, microphone |
 | SteelSeries Arctis Nova Pro Omni | `0x2290` | battery, bluetooth, chatmix, custom_eq, microphone, noise_cancelling |
 | SteelSeries Arctis Nova Pro Wireless | `0x12E0`, `0x12E5`, `0x225D` | battery, bluetooth, chatmix, custom_eq, microphone, noise_cancelling, wireless |
