@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/doctor.sh`: a read-only health check that tells you why your headset isn't working (not installed, helper missing its capability, services down, missing ChatMix sinks, leftovers from v1/v2, unsupported device) and prints the fix for each problem.
+- `AGENTS.md`: a guide for coding agents (Claude Code, Codex, ...) helping someone set up their headset or contributing to the project.
+
 ### Fixed
 
 - The Arctis Nova Elite base station 1038:2272 is now listed. Also, a device with a product ID not yet listed in its config (for example the Arctis Nova Elite base station with 1038:2272) is now recognised by its USB product name, as in 2.x, instead of being skipped; the daemon logs a warning asking to add the PID to the variants (#88).
