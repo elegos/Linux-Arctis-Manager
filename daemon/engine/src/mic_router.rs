@@ -32,6 +32,15 @@ impl MicRouterState {
         Self::default()
     }
 
+    /// Forgets the loaded module and master without unloading anything, keeping
+    /// the NC/VC candidate sources. After the audio server restarts the module
+    /// is gone (and its id may now name an unrelated module), so the next
+    /// `set_*_source` must load it again instead of treating it as present.
+    pub fn forget_server_modules(&mut self) {
+        self.module_id = None;
+        self.current_master = None;
+    }
+
     /// NC's current candidate output source, if any — used by voice
     /// calibration to record from the same audio NC would otherwise feed
     /// the live VC chain, same as the legacy Python service's
@@ -208,6 +217,20 @@ mod tests {
         let s = MicRouterState::new();
         assert!(s.module_id.is_none());
         assert!(s.current_master.is_none());
+    }
+
+    #[test]
+    fn forgetting_server_modules_keeps_the_candidate_sources() {
+        let mut s = MicRouterState::new();
+        s.module_id = Some(7);
+        s.current_master = Some("physical".into());
+        s.nc_source = Some("nc".into());
+        s.vc_source = Some("vc".into());
+        s.forget_server_modules();
+        assert!(s.module_id.is_none());
+        assert!(s.current_master.is_none());
+        assert_eq!(s.nc_source.as_deref(), Some("nc"));
+        assert_eq!(s.vc_source.as_deref(), Some("vc"));
     }
 
     // ── parse_existing_module (pure) ────────────────────────────────────

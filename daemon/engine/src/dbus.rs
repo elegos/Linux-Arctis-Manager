@@ -1649,6 +1649,56 @@ impl VcInterface {
     async fn live_chain_error(emitter: &SignalEmitter<'_>, message: &str) -> zbus::Result<()>;
 }
 
+/// The VC settings last applied this session, including a session-only
+/// "enabled" that was never persisted; re-applied if the audio server restarts.
+static LAST_APPLIED_VC: std::sync::Mutex<Option<VcSettings>> = std::sync::Mutex::new(None);
+
+/// Rebuilds the NC and VC chains and the `Arctis_Manager_Mic` source after the
+/// audio server restarted: the filter-chain processes lost their server, and
+/// the module ids this daemon holds are gone (and possibly reused), so they are
+/// forgotten rather than unloaded.
+pub async fn reapply_mic_chains_after_audio_restart(
+    settings_base_dir: std::path::PathBuf,
+    nc_runtime: Arc<Mutex<NcRuntime>>,
+    vc_runtime: Arc<Mutex<VcLadspaRuntime>>,
+    rvc_live: Arc<Mutex<RvcLiveRuntime>>,
+    mic_router: Arc<Mutex<MicRouterState>>,
+    signal_tx: broadcast::Sender<SignalEvent>,
+) {
+    mic_router.lock().await.forget_server_modules();
+
+    let nc_cfg = load_nc_config(&settings_base_dir);
+    if nc_cfg.active() {
+        info!("audio server restarted: rebuilding NC ({})", nc_cfg.preset);
+        crate::nc_manager::teardown_nc(&mut *nc_runtime.lock().await).await;
+        apply_and_route_nc(&nc_cfg, &nc_runtime, &mic_router).await;
+    }
+
+    let was_active = vc_runtime.lock().await.is_active() || rvc_live.lock().await.is_active();
+    let last = LAST_APPLIED_VC.lock().unwrap().clone();
+    if let (true, Some(vc_cfg)) = (was_active, last) {
+        info!(
+            "audio server restarted: rebuilding VC (mode={})",
+            vc_cfg.mode
+        );
+        crate::vc_ladspa_chain::teardown_vc_ladspa(&mut *vc_runtime.lock().await).await;
+        {
+            let mut rt = rvc_live.lock().await;
+            rt.forget_server_modules();
+            crate::rvc_live_chain::teardown_rvc(&mut rt).await;
+        }
+        apply_and_route_vc(
+            &vc_cfg,
+            &settings_base_dir,
+            &vc_runtime,
+            &rvc_live,
+            &mic_router,
+            &signal_tx,
+        )
+        .await;
+    }
+}
+
 /// Apply `cfg` (LADSPA and/or the live RVC chain, whichever `cfg.mode`
 /// selects) and route `mic_router` accordingly — the part of
 /// `SetVCSettings` that isn't JSON parsing/persistence/signaling, so it's
@@ -1662,6 +1712,7 @@ async fn apply_and_route_vc(
     mic_router: &Arc<Mutex<MicRouterState>>,
     signal_tx: &broadcast::Sender<SignalEvent>,
 ) {
+    *LAST_APPLIED_VC.lock().unwrap() = Some(cfg.clone());
     let effective_ladspa = if cfg.mode == "ladspa" {
         cfg.ladspa.clone()
     } else {
@@ -1876,6 +1927,13 @@ pub async fn start_dbus_service(
     calibration: Arc<Mutex<CalibrationSession>>,
 ) -> zbus::Result<zbus::Connection> {
     let eq_runtime = EqRuntime::new();
+    // Handles for the audio watchdog; the originals move into the interfaces.
+    let (wd_nc, wd_vc, wd_rvc, wd_mic) = (
+        Arc::clone(&nc_runtime),
+        Arc::clone(&vc_runtime),
+        Arc::clone(&rvc_live),
+        Arc::clone(&mic_router),
+    );
     let focus_backend = crate::focus_monitor::detect();
 
     // Clones for background monitors (spawned after conn is built).
@@ -1955,12 +2013,17 @@ pub async fn start_dbus_service(
     let vc_emitter = SignalEmitter::new(&conn, VC_PATH)?.into_owned();
     let nc_emitter = SignalEmitter::new(&conn, NC_PATH)?.into_owned();
 
-    tokio::spawn(crate::audio_watchdog::run(
-        monitor_base.clone(),
-        Arc::clone(&monitor_audio),
-        Arc::clone(&monitor_eq_rt),
-        Arc::clone(&monitor_state),
-    ));
+    tokio::spawn(crate::audio_watchdog::run(crate::audio_watchdog::Shared {
+        base_dir: monitor_base.clone(),
+        audio: Arc::clone(&monitor_audio),
+        eq_rt: Arc::clone(&monitor_eq_rt),
+        app_state: Arc::clone(&monitor_state),
+        nc_runtime: wd_nc,
+        vc_runtime: wd_vc,
+        rvc_live: wd_rvc,
+        mic_router: wd_mic,
+        signal_tx: signal_tx.clone(),
+    }));
     tokio::spawn(crate::stream_monitor::run(
         monitor_base,
         monitor_audio,

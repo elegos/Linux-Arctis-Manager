@@ -115,6 +115,13 @@ impl RvcLiveRuntime {
         Self::default()
     }
 
+    /// Forgets the PipeWire module id of the null sink without unloading it.
+    /// After the audio server restarts the module is gone and its id may be
+    /// reused by an unrelated module, so unloading it would hit the wrong one.
+    pub fn forget_server_modules(&mut self) {
+        self.null_sink_module = None;
+    }
+
     /// True when the inference loop's `running` flag is still set — cleared
     /// by `teardown_rvc` and (defensively) by the loop itself on exit.
     pub fn is_active(&self) -> bool {
@@ -710,6 +717,15 @@ mod tests {
         let rt = RvcLiveRuntime::new();
         assert!(!rt.is_active());
         assert_eq!(rt.metrics_snapshot(), RvcLiveMetrics::default());
+    }
+
+    #[test]
+    fn forgetting_server_modules_drops_the_stale_null_sink_id() {
+        // After a server restart the id may name an unrelated module.
+        let mut rt = RvcLiveRuntime::new();
+        rt.null_sink_module = Some(12);
+        rt.forget_server_modules();
+        assert!(rt.null_sink_module.is_none());
     }
 
     #[test]

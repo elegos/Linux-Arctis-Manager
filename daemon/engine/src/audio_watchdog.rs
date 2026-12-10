@@ -20,13 +20,17 @@ use pulse::context::subscribe::{Facility, InterestMaskSet};
 use pulse::context::{Context, FlagSet, State};
 use pulse::mainloop::standard::{IterateResult, Mainloop};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
-use tokio::sync::Mutex;
+use tokio::sync::{broadcast, Mutex};
 use tracing::{info, warn};
 
 use crate::audio::{self, AudioSetup, CHAT_SINK, MEDIA_SINK};
 use crate::eq::settings::{load_eq_settings, Channel};
 use crate::eq_manager::{self, EqRuntime};
-use crate::state::AppState;
+use crate::mic_router::MicRouterState;
+use crate::nc_manager::NcRuntime;
+use crate::rvc_live_chain::RvcLiveRuntime;
+use crate::state::{AppState, SignalEvent};
+use crate::vc_ladspa_chain::VcLadspaRuntime;
 
 /// Pause between reconnection attempts while the audio server is away.
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
@@ -207,21 +211,44 @@ async fn reapply_software_eq(
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-pub async fn run(
-    base_dir: PathBuf,
-    audio_shared: Arc<Mutex<Option<AudioSetup>>>,
-    eq_rt: Arc<Mutex<EqRuntime>>,
-    app_state: Arc<Mutex<AppState>>,
-) {
+/// Everything the watchdog needs to rebuild after a server restart.
+pub struct Shared {
+    pub base_dir: PathBuf,
+    pub audio: Arc<Mutex<Option<AudioSetup>>>,
+    pub eq_rt: Arc<Mutex<EqRuntime>>,
+    pub app_state: Arc<Mutex<AppState>>,
+    pub nc_runtime: Arc<Mutex<NcRuntime>>,
+    pub vc_runtime: Arc<Mutex<VcLadspaRuntime>>,
+    pub rvc_live: Arc<Mutex<RvcLiveRuntime>>,
+    pub mic_router: Arc<Mutex<MicRouterState>>,
+    pub signal_tx: broadcast::Sender<SignalEvent>,
+}
+
+pub async fn run(sh: Shared) {
     let mut rx = spawn_watcher();
+    let mut server_restarted = false;
     while let Some(event) = rx.recv().await {
+        server_restarted |= event == PaEvent::Lost;
         if event == PaEvent::Lost {
             continue;
         }
         // Let a burst of events (a restart emits many) settle, then check once.
         tokio::time::sleep(SETTLE).await;
-        while rx.try_recv().is_ok() {}
-        recover_if_needed(&audio_shared, &eq_rt, &app_state, &base_dir).await;
+        while let Ok(e) = rx.try_recv() {
+            server_restarted |= e == PaEvent::Lost;
+        }
+        recover_if_needed(&sh.audio, &sh.eq_rt, &sh.app_state, &sh.base_dir).await;
+        if std::mem::take(&mut server_restarted) {
+            crate::dbus::reapply_mic_chains_after_audio_restart(
+                sh.base_dir.clone(),
+                Arc::clone(&sh.nc_runtime),
+                Arc::clone(&sh.vc_runtime),
+                Arc::clone(&sh.rvc_live),
+                Arc::clone(&sh.mic_router),
+                sh.signal_tx.clone(),
+            )
+            .await;
+        }
     }
 }
 
