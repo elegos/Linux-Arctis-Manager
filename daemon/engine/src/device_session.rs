@@ -909,6 +909,51 @@ sync_read:
         }
     }
 
+    /// Arctis Nova 5 (1038:2232), shipped config, reply as framed on
+    /// hardware: the iface 3 HID descriptor has no Report ID tag, so the
+    /// `0xB0` status reply starts directly with the command byte
+    /// (`b0 <radio> <unused> <battery> <charging> <game> <chat>`, the same
+    /// layout HeadsetControl reads). Without `unnumbered_reports` the reply
+    /// was discarded as a stray event, `device_init` timed out forever and
+    /// the daemon waited for a wireless event that never came (#94).
+    #[tokio::test]
+    async fn arctis_nova_5_status_read_decodes_unnumbered_reply() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+
+        let (engine_fd, peer_fd) = make_pair();
+        let session_config = config.clone();
+        let task = tokio::spawn(async move {
+            let mut s = DeviceSession::new(session_config, engine_fd).expect("from_fd");
+            let read_op = {
+                let api = ApiExecutor::new(&s.config);
+                api.prepare_read("headset_status").unwrap()
+            };
+            let (response, _stray) = s.execute_read_op(&read_op).await?;
+            let api = ApiExecutor::new(&s.config);
+            Ok::<_, EngineError>(api.parse_response("headset_status", &response).unwrap())
+        });
+
+        let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+        let request = peer
+            .read_interrupt(Duration::from_millis(500))
+            .await
+            .expect("status request");
+        assert_eq!(&request[..2], [0x00, 0xB0]);
+
+        // Real framing: command byte first, no leading report_id.
+        let mut reply = [0u8; 64];
+        reply[..7].copy_from_slice(&[0xB0, 0x03, 0x00, 0x63, 0x03, 0x64, 0x32]);
+        peer.write_interrupt(&reply).await.unwrap();
+
+        let fields = task.await.unwrap().unwrap();
+        assert_eq!(fields["radio_connection_status"], FieldValue::U8(3));
+        assert_eq!(fields["battery_status"], FieldValue::U8(99));
+        assert_eq!(fields["charging_status"], FieldValue::U8(3));
+        assert_eq!(fields["chatmix_game"], FieldValue::U8(100));
+        assert_eq!(fields["chatmix_chat"], FieldValue::U8(50));
+    }
+
     /// Regression test for the Nova Pro Omni init hang: a device that shares
     /// one report ID across both async notifications and command replies
     /// (confirmed by its HID report descriptor, which declares numbered
