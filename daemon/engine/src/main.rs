@@ -1,4 +1,5 @@
 mod audio;
+mod audio_watchdog;
 mod dbus;
 mod deferred;
 mod device_persistence;

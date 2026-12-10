@@ -1955,6 +1955,12 @@ pub async fn start_dbus_service(
     let vc_emitter = SignalEmitter::new(&conn, VC_PATH)?.into_owned();
     let nc_emitter = SignalEmitter::new(&conn, NC_PATH)?.into_owned();
 
+    tokio::spawn(crate::audio_watchdog::run(
+        monitor_base.clone(),
+        Arc::clone(&monitor_audio),
+        Arc::clone(&monitor_eq_rt),
+        Arc::clone(&monitor_state),
+    ));
     tokio::spawn(crate::stream_monitor::run(
         monitor_base,
         monitor_audio,

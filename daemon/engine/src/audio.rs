@@ -229,7 +229,7 @@ fn find_in_modules(mods: &[(u32, String, String)], module_name: &str, arg: &str)
 
 /// Return true if a sink named `name` appears in the actual sink list.
 /// More reliable than checking module args, which PipeWire may not preserve.
-async fn virtual_sink_exists(name: &str) -> bool {
+pub async fn virtual_sink_exists(name: &str) -> bool {
     let Ok(json) = pactl(&["-f", "json", "list", "sinks"]).await else {
         return false;
     };
