@@ -2246,4 +2246,14 @@ mod nova_yaml_tests {
         assert!(device.split_control);
         assert!(!device.companion, "it is the primary device");
     }
+
+    #[test]
+    fn arctis_pro_gamedac_control_device_is_split_control() {
+        let Some(cfg) = load_tier2_device("arctis_pro_gamedac.yaml") else {
+            return;
+        };
+        let device = cfg.device.expect("device section");
+        assert!(device.split_control);
+        assert!(!device.companion, "it is the primary device");
+    }
 }

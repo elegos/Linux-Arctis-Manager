@@ -398,7 +398,18 @@ mod tests {
 
     #[test]
     fn accessory_pids_come_from_companion_and_split_control_configs() {
-        assert_eq!(AUDIO_ACCESSORY_PIDS, &[0x1290, 0x230C, 0x231A]);
+        assert_eq!(AUDIO_ACCESSORY_PIDS, &[0x1280, 0x1290, 0x230C, 0x231A]);
+    }
+
+    #[test]
+    fn arctis_pro_gamedac_control_device_is_an_audio_accessory() {
+        // 1038:1280 is HID-only; its audio is on the sibling USB device 1282.
+        let dir = TempDir::new().unwrap();
+        fake_sysfs_keyboard(&dir, "hidraw0", 0x1038);
+        std::fs::write(dir.path().join("usb_dev/idProduct"), "1280\n").unwrap();
+        let hid_fn = dir.path().join("usb_dev/hid_iface/hid_fn");
+        assert!(!has_audio_interface(&hid_fn).unwrap());
+        assert!(is_audio_accessory(&hid_fn).unwrap());
     }
 
     #[test]

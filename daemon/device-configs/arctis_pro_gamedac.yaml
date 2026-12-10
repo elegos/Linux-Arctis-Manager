@@ -3,6 +3,9 @@ extends: base_arctis_pro_gamedac
 device:
   name: "SteelSeries Arctis Pro GameDAC"
   vendor_id: 0x1038
+  # The GameDAC enumerates as two USB devices behind an internal hub: 1280
+  # (HID only, driven here) and 1282 (USB audio plus an HID interface).
+  split_control: true
 
   # command_interface is undeclared in the raw spec and has no v2
   # precedent — unconfirmed, wants real hardware, same caveat as every
