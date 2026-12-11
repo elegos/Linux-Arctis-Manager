@@ -917,8 +917,13 @@ sync_read:
     #[test]
     fn arctis_nova_3_commands_go_to_the_vendor_interface() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
-        let config = device_config::load(&dir.join("arctis_nova_3.yaml"), &[dir.as_path()]).unwrap();
-        let hid = config.device.as_ref().and_then(|d| d.hid.as_ref()).expect("hid section");
+        let config =
+            device_config::load(&dir.join("arctis_nova_3.yaml"), &[dir.as_path()]).unwrap();
+        let hid = config
+            .device
+            .as_ref()
+            .and_then(|d| d.hid.as_ref())
+            .expect("hid section");
         assert_eq!(hid.command_interface.as_ref().unwrap().interface, 4);
     }
 
