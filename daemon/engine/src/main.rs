@@ -354,10 +354,19 @@ async fn run_device(
 
     // Reconnection loop: retries whenever the headset is powered off or
     // disconnects.  Exits only when the task is aborted (dongle removed).
+    let mut warned_fd_failure = false;
     'reconnect: loop {
         let fd = match hidraw_client::request_fd(&helper_sock, &path_str).await {
             Ok(fd) => fd,
             Err(e) => {
+                // First failure per device is shown at the default log level
+                // (a helper that rejects the node, e.g. an outdated one, would
+                // otherwise leave the headset silently "not detected"); the
+                // 3s retries stay at `debug!` below.
+                if !warned_fd_failure {
+                    warned_fd_failure = true;
+                    warn!("cannot open {path_str} through the HID helper: {e} (retrying every 3s)");
+                }
                 // Expected/routine while the headset is off or disconnected
                 // — this loop retries every 3s for as long as that's true,
                 // same "not ready, retrying" situation the sibling

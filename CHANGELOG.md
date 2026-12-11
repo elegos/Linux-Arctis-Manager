@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arctis Pro Wireless now connects: the HID access helper accepts its HID-only control device (1038:1290, whose audio is on the sibling device 1038:1294), the daemon reads its settings and battery and saves settings to the base station on shutdown, and audio goes to the stereo game output instead of the mono chat one.
 - Arctis Pro GameDAC now connects: the HID access helper accepts its HID-only control device (1038:1280, whose audio is on the sibling device 1038:1282) instead of rejecting it with "no USB audio interface on parent device" (#90).
 - The virtual sinks (Arctis_Media, Arctis_Chat) are now recreated, with their loopbacks, ChatMix and equalizer, and the noise cancellation, voice changer and `Arctis_Manager_Mic` source are rebuilt, when the audio server (PipeWire/PulseAudio) restarts while the daemon keeps running, instead of staying gone until the daemon is restarted by hand (#91).
+- Diagnostics no longer lists the USB audio side of a split-control headset (for example the Arctis Pro Wireless 1038:1294) as "Not supported yet" when its control sibling is supported, and the daemon now logs at warning level when the HID helper refuses to open a device (#93).
 - Re-applying saved settings on reconnect no longer resets the settings you never changed in the same group (for example the other equalizer bands) to their minimum: they keep the value the device just reported.
 
 ## [3.0.0-beta5]

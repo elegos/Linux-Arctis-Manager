@@ -33,11 +33,46 @@ fn classify(node: &HidrawNode, configs: &[Arc<DeviceConfig>]) -> (&'static str, 
     }
 }
 
+/// The USB audio device of a `split_control` headset has no config of its own
+/// (the HID-only control sibling carries it), so an unmatched audio node is
+/// covered when such a sibling with the same vendor is present.
+fn split_control_sibling(
+    node: &HidrawNode,
+    nodes: &[HidrawNode],
+    configs: &[Arc<DeviceConfig>],
+) -> Option<String> {
+    if !node.has_audio_interface {
+        return None;
+    }
+    nodes
+        .iter()
+        .filter(|o| o.vid == node.vid && o.pid != node.pid)
+        .find_map(|o| {
+            configs.iter().find_map(|c| {
+                let d = c.device.as_ref()?;
+                if !d.split_control {
+                    return None;
+                }
+                d.variants
+                    .as_ref()?
+                    .iter()
+                    .find(|v| v.product_id == o.pid)?;
+                Some(d.name.clone().unwrap_or_default())
+            })
+        })
+}
+
 pub fn build_report(nodes: &[HidrawNode], configs: &[Arc<DeviceConfig>]) -> Value {
     let devices: Vec<Value> = nodes
         .iter()
         .map(|n| {
-            let (status, config_name) = classify(n, configs);
+            let (mut status, mut config_name) = classify(n, configs);
+            if status == "unsupported" {
+                if let Some(name) = split_control_sibling(n, nodes, configs) {
+                    status = "supported";
+                    config_name = Some(name);
+                }
+            }
             json!({
                 "node": n.name,
                 "vendor_id": format!("{:04x}", n.vid),
@@ -96,6 +131,32 @@ mod tests {
         assert_eq!(r["devices"][0]["status"], "unsupported");
         assert!(r["devices"][0]["config_name"].is_null());
         assert_eq!(r["devices"][0]["report_descriptor"], "06c0ff");
+    }
+
+    fn split_config(control_pid: u16) -> Arc<DeviceConfig> {
+        let yaml = format!(
+            "device:\n  name: Arctis Split\n  vendor_id: 0x1038\n  split_control: true\n  variants:\n    - product_id: {control_pid}\n"
+        );
+        Arc::new(serde_yaml::from_str(&yaml).expect("valid test config"))
+    }
+
+    #[test]
+    fn audio_sibling_of_a_split_control_device_is_supported() {
+        let audio = node(0x1294, Verdict::Accessible);
+        let control = node(0x1290, Verdict::Accessible);
+        let r = build_report(&[audio, control], &[split_config(0x1290)]);
+        assert_eq!(r["devices"][0]["status"], "supported");
+        assert_eq!(r["devices"][0]["config_name"], "Arctis Split");
+        assert_eq!(r["devices"][1]["status"], "supported");
+    }
+
+    #[test]
+    fn audio_device_without_its_control_sibling_stays_unsupported() {
+        let r = build_report(
+            &[node(0x1294, Verdict::Accessible)],
+            &[split_config(0x1290)],
+        );
+        assert_eq!(r["devices"][0]["status"], "unsupported");
     }
 
     #[test]
