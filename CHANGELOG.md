@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Arctis Nova 3 (wired) now connects: commands were sent to its media-keys interface instead of the vendor one, so the headset never answered and showed as "No device detected" (#92).
 - Arctis Nova 5 / 5X now connects: its status replies carry no report ID, so they were discarded and the headset was never seen as connected, leaving the daemon waiting for a wireless event forever with only the microphone controls usable (#94).
 - The Arctis Nova Elite base station 1038:2272 is now listed. Also, a device with a product ID not yet listed in its config (for example the Arctis Nova Elite base station with 1038:2272) is now recognised by its USB product name, as in 2.x, instead of being skipped; the daemon logs a warning asking to add the PID to the variants (#88).
 - Arctis Pro Wireless now connects: the HID access helper accepts its HID-only control device (1038:1290, whose audio is on the sibling device 1038:1294), the daemon reads its settings and battery and saves settings to the base station on shutdown, and audio goes to the stereo game output instead of the mono chat one.

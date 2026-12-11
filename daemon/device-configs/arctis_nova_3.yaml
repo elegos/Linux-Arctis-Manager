@@ -4,12 +4,12 @@ device:
   name: "SteelSeries Arctis Nova 3"
   vendor_id: 0x1038
 
-  # NOTE ON command_interface: the raw spec declares only `usage-page`/
-  # `usage` at the device level (0xFFC0/0x0001), never an interface number
-  # (no `sync-interface` declaration exists here at all, unlike every other
-  # Nova-family device — this one has no live push data whatsoever).
-  # Interface 3 follows the same precedent used for every other unconfirmed
-  # device in this family; wants confirming on real hardware.
+  # command_interface: interface 4 (vendor usage page 0xFFC0, Report ID 6
+  # in/out, confirmed from the HID descriptors in a real bug report, #92).
+  # Interface 3 is a Consumer Control node (media keys, Report ID 3) that
+  # never answers vendor commands. The raw spec declares only `usage-page`/
+  # `usage` (0xFFC0/0x0001), never an interface number, and has no
+  # `sync-interface` (this device has no live push data whatsoever).
   variants:
     - product_id: 0x12EC
       name: "Arctis Nova 3"
@@ -19,7 +19,7 @@ device:
     usage_page: 0xFFC0
     usage: 0x0001
     command_interface:
-      interface: 3
+      interface: 4
 
   capabilities:
     - custom_eq

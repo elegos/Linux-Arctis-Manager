@@ -909,6 +909,19 @@ sync_read:
         }
     }
 
+    /// Arctis Nova 3 wired (1038:12ec), shipped config: interface 3 is a
+    /// Consumer Control node (media keys, Report ID 3), the vendor page
+    /// 0xFFC0 with Report ID 6 in/out lives on interface 4 (descriptors in a
+    /// real bug report, #92). Commands sent to interface 3 never get a reply,
+    /// so the headset was never seen as connected.
+    #[test]
+    fn arctis_nova_3_commands_go_to_the_vendor_interface() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("arctis_nova_3.yaml"), &[dir.as_path()]).unwrap();
+        let hid = config.device.as_ref().and_then(|d| d.hid.as_ref()).expect("hid section");
+        assert_eq!(hid.command_interface.as_ref().unwrap().interface, 4);
+    }
+
     /// Arctis Nova 5 (1038:2232), shipped config, reply as framed on
     /// hardware: the iface 3 HID descriptor has no Report ID tag, so the
     /// `0xB0` status reply starts directly with the command byte
