@@ -9,30 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Arctis Nova 3 (wired) now connects: commands were sent to its media-keys interface instead of the vendor one, so the headset never answered and showed as "No device detected" (#92).
-- Arctis Nova 5 / 5X now connects: its status replies carry no report ID, so they were discarded and the headset was never seen as connected, leaving the daemon waiting for a wireless event forever with only the microphone controls usable (#94).
-- The Arctis Nova Elite base station 1038:2272 is now listed. Also, a device with a product ID not yet listed in its config (for example the Arctis Nova Elite base station with 1038:2272) is now recognised by its USB product name, as in 2.x, instead of being skipped; the daemon logs a warning asking to add the PID to the variants (#88).
-- Arctis Pro Wireless now connects: the HID access helper accepts its HID-only control device (1038:1290, whose audio is on the sibling device 1038:1294), the daemon reads its settings and battery and saves settings to the base station on shutdown, and audio goes to the stereo game output instead of the mono chat one.
-- Arctis Pro GameDAC now connects: the HID access helper accepts its HID-only control device (1038:1280, whose audio is on the sibling device 1038:1282) instead of rejecting it with "no USB audio interface on parent device" (#90).
-- The virtual sinks (Arctis_Media, Arctis_Chat) are now recreated, with their loopbacks, ChatMix and equalizer, and the noise cancellation, voice changer and `Arctis_Manager_Mic` source are rebuilt, when the audio server (PipeWire/PulseAudio) restarts while the daemon keeps running, instead of staying gone until the daemon is restarted by hand (#91).
-- Diagnostics no longer lists the USB audio side of a split-control headset (for example the Arctis Pro Wireless 1038:1294) as "Not supported yet" when its control sibling is supported, and the daemon now logs at warning level when the HID helper refuses to open a device (#93).
-- Re-applying saved settings on reconnect no longer resets the settings you never changed in the same group (for example the other equalizer bands) to their minimum: they keep the value the device just reported.
-
-## [3.0.0-beta5]
-
-### Added
-
-- `make desktop-test` runs the launcher shortcut, the legacy tray icon, the Plasma widget, the GNOME extension and the main window on containerised Cinnamon, KDE Plasma and GNOME in light, dark and mixed themes, and opens a screenshot comparison report.
-
-### Fixed
-
-- Dark icons on dark themes across desktop environments, Cinnamon in particular:
-  - the tray icon is recoloured by the panel, so it stays visible on a dark panel even when applications use a light theme;
-  - the application launcher has its own coloured icon, readable on light and dark docks, panels and menus;
-  - the sidebar icons of the main window no longer disappear.
+- Arctis Nova 3 (wired) now connects (#92).
+- Arctis Nova 5 / 5X now connects (#94).
+- Arctis Pro Wireless now connects, with settings, battery and audio on the game output (#89).
+- Arctis Pro GameDAC now connects (#90).
+- Arctis Nova Elite base station 1038:2272 is supported, and unlisted product IDs of known devices are recognised by their USB name (#88).
+- Virtual sinks, noise cancellation, voice changer and virtual microphone are restored after the audio server restarts (#91).
+- Saved settings re-applied on reconnect no longer reset the ones you never changed.
+- Diagnostics no longer reports the audio side of a supported headset as unsupported (#93).
+- Dark icons are now visible on dark themes, in the tray, the launcher and the main window.
 - The main window follows GNOME's dark style.
-- The GNOME Shell extension declares support for GNOME 51.
-- The GUI no longer fails to start on Python 3.15 (for example on Fedora 45).
+- The GNOME Shell extension supports GNOME 51.
+- The GUI starts on Python 3.15 (for example Fedora 45).
 
 ## [3.0.0-beta4]
 
