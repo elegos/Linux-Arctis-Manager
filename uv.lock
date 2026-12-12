@@ -504,7 +504,7 @@ wheels = [
 
 [[package]]
 name = "linux-arctis-manager"
-version = "3.0.0b5"
+version = "3.0.0rc1"
 source = { editable = "." }
 dependencies = [
     { name = "dbus-next" },
