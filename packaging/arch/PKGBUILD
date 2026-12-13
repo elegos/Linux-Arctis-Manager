@@ -12,7 +12,7 @@ license=('MIT')
 makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse')
 # sha256sums: scripts/bump_version.py resets it to SKIP; run its --update-checksum once the tag is pushed.
 source=("$pkgbase-$pkgver.tar.gz::https://github.com/elegos/Linux-Arctis-Manager/archive/refs/tags/v${_upstreamver}.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('7de2967522911a39c2d8a3c116ae067041ac14e71bb606ac0bf891eb09f675f9')
 
 build() {
     cd "Linux-Arctis-Manager-${_upstreamver}"
