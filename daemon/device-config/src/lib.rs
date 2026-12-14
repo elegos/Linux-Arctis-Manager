@@ -235,6 +235,17 @@ pub struct ApiDef {
     /// actions through the dedicated `TriggerAction` method.
     #[serde(default)]
     pub action: bool,
+    /// Marks a parametric-EQ write (`band{N}_frequency`/`_filter_type`/
+    /// `_gain`/`_q_factor` fields, plus `preset_type` and `name`) as one the
+    /// engine's equalizer pipeline may drive as the device's hardware EQ:
+    /// the `hardware`/`auto` backends, `ApplyHwPreset`. Every flagged api
+    /// receives the same curve (e.g. both the 2.4 GHz and the Bluetooth
+    /// domain). The filter-type codes come from the `band1_filter_type`
+    /// field's `values_mapping` (`peaking`, `low_shelf`, `high_shelf`, …).
+    /// Opt-in per device, so a write is only reachable from the GUI once it
+    /// has been checked against real hardware.
+    #[serde(default)]
+    pub hw_eq: bool,
 }
 
 // ── Transform types ───────────────────────────────────────────────────────────

@@ -19,7 +19,14 @@ A preset's `band_mode` must match one of these; band count and (for
 Every channel picks a backend independently:
 
 - **`hardware`** — sends EQ commands straight to the headset over HID. Only
-  works if the device declares `custom_eq` for the active band mode.
+  works if the device declares a hardware EQ: `custom_eq` (`fixed_10`), or
+  parametric EQ apis flagged `hw_eq: true` (`parametric_10`, currently the
+  Arctis Nova 5 family). A parametric hardware EQ takes `parametric_10`
+  presets as they are and `fixed_10` ones as peaking bands at the standard
+  ten frequencies; every band is written with Q 1.414, gains are clamped to
+  ±10 dB, and the curve goes to every flagged api (on the Nova 5 both the
+  2.4 GHz and the Bluetooth equalizer). Disabling the channel writes a flat
+  curve back.
 - **`ladspa`** — software EQ via PipeWire's `mbeq_1197` (fixed 15-band plugin,
   always available regardless of what the headset supports). Preset bands are
   mapped onto its 15 fixed control ports (`fixed_10`/`fixed_5`: direct index
@@ -61,6 +68,9 @@ optionally a different backend), matched by:
 
 Exposed on the `EQ` interface (`GetEqCapabilities`, `GetEqSettings`,
 `SetEqSetting`, `SetEqChannelSettings`, `ListPresets`, `GetPreset`,
-`SavePreset`, `DeletePreset`, `ApplyHwPreset`; `EqChanged` signal) — see
+`SavePreset`, `DeletePreset`, `ApplyHwPreset`; `EqChanged` signal) —
+`GetEqCapabilities` reports `hw_band_mode` `parametric_10` for a parametric
+hardware EQ, and `ApplyHwPreset` writes the preset to it (resampled onto
+the ten standard bands unless it is a `parametric_10` or `fixed_10` preset) — see
 [`dbus.md`](dbus.md) for the general D-Bus conventions shared across daemon
 interfaces.

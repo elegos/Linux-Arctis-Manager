@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Arctis Nova 5 / 5X: the equalizer can now use the headset's own 10-band parametric equalizer ("Hardware" backend, and "Auto" by default), on both the 2.4 GHz and the Bluetooth connection; "Apply to hardware" works too.
+
+### Fixed
+
+- Arctis Nova 5 / 5X: equalizer writes now use the band layout the headset accepts — band data directly after the `0x33`/`0x34` command, with no connection byte, and little-endian frequencies — so a curve reads back exactly as written (checked on a real Nova 5). Other headsets sharing the same encoder are unchanged.
+
 ## [3.0.0-rc1]
 
 ### Fixed

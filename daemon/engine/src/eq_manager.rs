@@ -8,10 +8,12 @@ use tokio::sync::{mpsc, Mutex};
 use tracing::{info, warn};
 
 use device_config::codec::FieldValue;
+use device_config::DeviceConfig;
 
 use crate::audio::AudioSetup;
 use crate::eq::ladspa;
-use crate::eq::preset::{load_preset, preset_path, BandMode, EqBand, EqPreset};
+use crate::eq::preset::{load_preset, preset_path, BandMode, EqBand, EqPreset, FilterType};
+use crate::eq::resample;
 use crate::eq::settings::{Channel, ChannelEqSettings, EqBackend};
 use crate::state::{AppState, DeviceCommand};
 
@@ -35,6 +37,219 @@ pub struct HwEqContext {
     pub custom_slot: u8,
     /// Whether `selected_eq_preset` API is available to commit the custom slot.
     pub has_preset_select: bool,
+    /// Set when the device's hardware EQ is parametric (apis flagged
+    /// `hw_eq: true`) rather than the `custom_eq` graphic one; the graphic
+    /// fields above are then unused.
+    pub parametric: Option<ParametricHwEq>,
+}
+
+/// A device's parametric hardware EQ: the apis to write (each flagged
+/// `hw_eq: true` in its config, e.g. one per radio domain) and how the
+/// device encodes each preset filter shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParametricHwEq {
+    pub apis: Vec<String>,
+    /// Device code per filter shape, from the `band1_filter_type` field's
+    /// `values_mapping` (label = the preset's snake_case `filter_type`).
+    pub filter_codes: HashMap<FilterType, u8>,
+    /// Wire size of the preset `name` field, when the struct declares one.
+    pub name_size: Option<usize>,
+}
+
+/// Q factor written for every band: presets carry no Q of their own. 1.414
+/// is what the Arctis Nova 5's factory flat curve uses on all ten bands.
+pub const PARAMETRIC_DEFAULT_Q: f32 = 1.414;
+
+/// The hardware frequency range a parametric band is clamped to (20001 Hz
+/// would mean "band disabled" on the Nova 5).
+const PARAMETRIC_FREQ_RANGE: (u16, u16) = (20, 20000);
+
+/// `preset_type` value for a user curve (0 = factory preset, 1 = custom).
+const PARAMETRIC_PRESET_TYPE_CUSTOM: u8 = 1;
+
+/// One band as written to a parametric hardware EQ.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParametricBand {
+    pub frequency: u16,
+    pub filter_type: FilterType,
+    pub gain: f32,
+}
+
+/// The device's parametric hardware EQ, if any of its apis is flagged
+/// `hw_eq: true`. `None` when none is, or when the flagged struct maps no
+/// filter shape the engine knows.
+pub fn parametric_hw_eq(config: &DeviceConfig) -> Option<ParametricHwEq> {
+    let apis = config.apis.as_ref()?;
+    let structs = config.structs.as_ref()?;
+    let mut names: Vec<String> = apis
+        .iter()
+        .filter(|(_, def)| def.hw_eq && def.write.is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
+    names.sort();
+    let fields = crate::dbus::outgoing_fields(structs.get(names[0].as_str())?, structs);
+    let filter_codes: HashMap<FilterType, u8> = fields
+        .iter()
+        .find(|f| f.name == "band1_filter_type")
+        .and_then(|f| f.values_mapping.as_ref())
+        .map(|vm| {
+            vm.iter()
+                .filter_map(|(code, label)| {
+                    let shape = serde_yaml::from_str::<FilterType>(label).ok()?;
+                    Some((shape, code.parse::<u8>().ok()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if filter_codes.is_empty() {
+        warn!("eq: hw_eq apis {names:?} map no known filter type; hardware EQ disabled");
+        return None;
+    }
+    let name_size = fields
+        .iter()
+        .find(|f| f.name == "name")
+        .and_then(|f| f.size)
+        .map(|s| s as usize);
+    Some(ParametricHwEq {
+        apis: names,
+        filter_codes,
+        name_size,
+    })
+}
+
+/// The band mode of the device's hardware EQ, if it has one.
+pub fn hw_eq_band_mode(config: &DeviceConfig) -> Option<BandMode> {
+    if config.apis.as_ref()?.contains_key("custom_eq") {
+        Some(BandMode::Fixed10)
+    } else {
+        parametric_hw_eq(config).map(|_| BandMode::Parametric10)
+    }
+}
+
+/// `preset`'s bands as parametric hardware bands, without resampling:
+/// `parametric_10` bands as stored, `fixed_10` gains as peaking bands at the
+/// standard ten frequencies. `None` for `fixed_5`, whose bands don't line up.
+pub fn parametric_bands(preset: &EqPreset) -> Option<Vec<ParametricBand>> {
+    match preset.band_mode {
+        BandMode::Parametric10 => preset
+            .bands
+            .iter()
+            .map(|b| {
+                Some(ParametricBand {
+                    frequency: b.frequency?,
+                    filter_type: b.filter_type?,
+                    gain: b.gain,
+                })
+            })
+            .collect(),
+        BandMode::Fixed10 => Some(peaking_bands(preset.bands.iter().map(|b| b.gain).collect())),
+        BandMode::Fixed5 => None,
+    }
+}
+
+/// Like [`parametric_bands`], but any preset that doesn't map directly is
+/// resampled onto peaking bands at the standard ten frequencies (what
+/// `ApplyHwPreset` does for graphic hardware EQ too).
+pub fn parametric_bands_resampled(preset: &EqPreset) -> Vec<ParametricBand> {
+    parametric_bands(preset).unwrap_or_else(|| {
+        peaking_bands(resample::resample(
+            preset,
+            &resample::FIXED_10_HZ,
+            (-10.0, 10.0),
+        ))
+    })
+}
+
+fn peaking_bands(gains: Vec<f32>) -> Vec<ParametricBand> {
+    resample::FIXED_10_HZ
+        .iter()
+        .zip(gains)
+        .map(|(&f, gain)| ParametricBand {
+            frequency: f as u16,
+            filter_type: FilterType::Peaking,
+            gain,
+        })
+        .collect()
+}
+
+/// The field values of one parametric hardware EQ write: a custom curve
+/// named `name` (truncated to the struct's `name` size on a character
+/// boundary), every band's gain clamped to ±10 dB and frequency to the
+/// hardware range, Q set to [`PARAMETRIC_DEFAULT_Q`]. `None` when a band
+/// uses a filter shape the device doesn't map.
+pub fn parametric_eq_values(
+    hw: &ParametricHwEq,
+    bands: &[ParametricBand],
+    name: &str,
+) -> Option<HashMap<String, FieldValue>> {
+    let mut values = HashMap::new();
+    values.insert(
+        "preset_type".to_string(),
+        FieldValue::U8(PARAMETRIC_PRESET_TYPE_CUSTOM),
+    );
+    let mut name = name.to_string();
+    if let Some(max) = hw.name_size {
+        while name.len() > max {
+            name.pop();
+        }
+    }
+    values.insert("name".to_string(), FieldValue::Str(name));
+    for (i, band) in bands.iter().enumerate() {
+        let n = i + 1;
+        let Some(&code) = hw.filter_codes.get(&band.filter_type) else {
+            warn!(
+                "eq: band {n} filter type {:?} not supported by the hardware EQ",
+                band.filter_type
+            );
+            return None;
+        };
+        let gain = band.gain.clamp(-10.0, 10.0);
+        if (gain - band.gain).abs() > 1e-4 {
+            warn!("eq: band {n} gain clamped: {:.2} → {gain:.2} dB", band.gain);
+        }
+        let frequency = band
+            .frequency
+            .clamp(PARAMETRIC_FREQ_RANGE.0, PARAMETRIC_FREQ_RANGE.1);
+        values.insert(format!("band{n}_frequency"), FieldValue::U16(frequency));
+        values.insert(format!("band{n}_filter_type"), FieldValue::U8(code));
+        values.insert(format!("band{n}_gain"), FieldValue::F32(gain));
+        values.insert(
+            format!("band{n}_q_factor"),
+            FieldValue::F32(PARAMETRIC_DEFAULT_Q),
+        );
+    }
+    Some(values)
+}
+
+/// Write `bands` to every api of the device's parametric hardware EQ.
+/// Returns `false` when the curve can't be encoded or a command can't be
+/// queued.
+pub async fn write_parametric_hw_eq(
+    cmd_tx: &mpsc::Sender<DeviceCommand>,
+    hw: &ParametricHwEq,
+    bands: &[ParametricBand],
+    name: &str,
+) -> bool {
+    let Some(values) = parametric_eq_values(hw, bands, name) else {
+        return false;
+    };
+    for api_name in &hw.apis {
+        if cmd_tx
+            .send(DeviceCommand::WriteApi {
+                api_name: api_name.clone(),
+                values: values.clone(),
+            })
+            .await
+            .is_err()
+        {
+            warn!("eq: HW parametric EQ write to {api_name} failed");
+            return false;
+        }
+    }
+    true
 }
 
 /// Synthesise a flat (all-zero) Fixed10 preset used when `preset_name` is empty or "Flat".
@@ -55,7 +270,15 @@ pub fn build_hw_eq_context(state: &AppState) -> Option<HwEqContext> {
     let entry = state.primary_device()?;
     let apis = entry.config.apis.as_ref()?;
     if !apis.contains_key("custom_eq") {
-        return None;
+        let parametric = parametric_hw_eq(&entry.config)?;
+        return Some(HwEqContext {
+            cmd_tx: entry.cmd_tx.clone(),
+            native_band_mode: BandMode::Parametric10,
+            num_bands: 10,
+            custom_slot: 0,
+            has_preset_select: false,
+            parametric: Some(parametric),
+        });
     }
     Some(HwEqContext {
         cmd_tx: entry.cmd_tx.clone(),
@@ -63,6 +286,7 @@ pub fn build_hw_eq_context(state: &AppState) -> Option<HwEqContext> {
         num_bands: 10,
         custom_slot: 4,
         has_preset_select: apis.contains_key("selected_eq_preset"),
+        parametric: None,
     })
 }
 
@@ -126,6 +350,8 @@ impl Channel {
 pub enum EqApplyOutcome {
     /// EQ was applied via device hardware; the value is the custom preset slot.
     HwSlot(u8),
+    /// EQ was applied via a parametric device hardware EQ (no preset slot).
+    HwParametric,
     /// EQ was applied via LADSPA software pipeline.
     Ladspa,
     /// Apply failed.
@@ -170,7 +396,37 @@ pub async fn apply_channel_eq(
     // explicit Hardware requires it.  Ladspa always bypasses hardware.
     let want_hw = !matches!(ch_settings.backend, EqBackend::Ladspa);
     if want_hw {
-        if let Some(ctx) = hw_ctx {
+        if let Some((ctx, parametric)) =
+            hw_ctx.and_then(|ctx| ctx.parametric.as_ref().map(|p| (ctx, p)))
+        {
+            match parametric_bands(&preset) {
+                Some(bands) => {
+                    info!(
+                        "eq: HW parametric EQ applying for {channel} (preset='{preset_name}', \
+                         backend={:?}, apis={:?})",
+                        ch_settings.backend, parametric.apis
+                    );
+                    if write_parametric_hw_eq(&ctx.cmd_tx, parametric, &bands, &preset.name).await {
+                        return EqApplyOutcome::HwParametric;
+                    }
+                    if matches!(ch_settings.backend, EqBackend::Hardware) {
+                        return EqApplyOutcome::Failed;
+                    }
+                    info!("eq: {channel} auto-fallback to LADSPA (HW parametric EQ write failed)");
+                }
+                None => {
+                    warn!(
+                        "eq: preset band_mode {:?} has no direct mapping onto the device's \
+                         parametric EQ for {channel}; cannot use HW path",
+                        preset.band_mode
+                    );
+                    if matches!(ch_settings.backend, EqBackend::Hardware) {
+                        return EqApplyOutcome::Failed;
+                    }
+                    info!("eq: {channel} auto-fallback to LADSPA (band_mode mismatch)");
+                }
+            }
+        } else if let Some(ctx) = hw_ctx {
             // Flat/empty preset in HW mode: select factory slot 0 (same as disable_channel_eq),
             // no custom slot write needed.
             if (preset_name.is_empty() || preset_name.eq_ignore_ascii_case("flat"))
@@ -376,9 +632,13 @@ pub async fn disable_channel_eq(
     eq_rt: &Arc<Mutex<EqRuntime>>,
     hw_ctx: Option<&HwEqContext>,
 ) {
-    // Reset device EQ to the neutral preset slot (0 = flat/off).
+    // Reset device EQ to the neutral preset slot (0 = flat/off), or write a
+    // flat curve to a parametric hardware EQ (it has no preset slots).
     if let Some(ctx) = hw_ctx {
-        if ctx.has_preset_select {
+        if let Some(parametric) = &ctx.parametric {
+            let flat = parametric_bands(&flat_preset()).unwrap_or_default();
+            write_parametric_hw_eq(&ctx.cmd_tx, parametric, &flat, "Flat").await;
+        } else if ctx.has_preset_select {
             let slot = HashMap::from([("eq_preset".to_string(), FieldValue::U8(0))]);
             let _ = ctx
                 .cmd_tx
@@ -440,4 +700,120 @@ pub async fn disable_channel_eq(
     }
 
     info!("eq: EQ disabled for {channel}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shipped(file: &str) -> DeviceConfig {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        device_config::load(&dir.join(file), &[dir.as_path()]).unwrap()
+    }
+
+    #[test]
+    fn nova5_exposes_both_radio_domains_as_parametric_hw_eq() {
+        let hw = parametric_hw_eq(&shipped("nova_5.yaml")).expect("Nova 5 has hw_eq apis");
+        assert_eq!(hw.apis, ["parametric_eq", "parametric_eq_bt"]);
+        assert_eq!(hw.filter_codes[&FilterType::Peaking], 1);
+        assert_eq!(hw.filter_codes[&FilterType::LowShelf], 4);
+        assert_eq!(hw.filter_codes[&FilterType::HighShelf], 5);
+        assert_eq!(hw.name_size, Some(60));
+        assert_eq!(
+            hw_eq_band_mode(&shipped("nova_5.yaml")),
+            Some(BandMode::Parametric10)
+        );
+    }
+
+    /// Only devices whose parametric EQ write was checked on real hardware
+    /// opt in with `hw_eq: true`; every other shipped config keeps its
+    /// previous hardware EQ capability (graphic `custom_eq` or none).
+    #[test]
+    fn only_nova5_opts_into_parametric_hw_eq() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let mut leaves: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(".yaml") && !n.starts_with("base_"))
+            .collect();
+        leaves.sort();
+        assert!(leaves.len() > 10);
+        for leaf in leaves {
+            let config = shipped(&leaf);
+            let parametric = parametric_hw_eq(&config).is_some();
+            assert_eq!(parametric, leaf == "nova_5.yaml", "{leaf}");
+            let has_custom_eq = config
+                .apis
+                .as_ref()
+                .is_some_and(|a| a.contains_key("custom_eq"));
+            let expected = if has_custom_eq {
+                Some(BandMode::Fixed10)
+            } else if parametric {
+                Some(BandMode::Parametric10)
+            } else {
+                None
+            };
+            assert_eq!(hw_eq_band_mode(&config), expected, "{leaf}");
+        }
+    }
+
+    #[test]
+    fn parametric_bands_maps_fixed10_onto_peaking_bands() {
+        let bands = parametric_bands(&flat_preset()).unwrap();
+        let freqs: Vec<u16> = bands.iter().map(|b| b.frequency).collect();
+        assert_eq!(
+            freqs,
+            [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+        );
+        assert!(bands
+            .iter()
+            .all(|b| b.filter_type == FilterType::Peaking && b.gain == 0.0));
+    }
+
+    #[test]
+    fn parametric_bands_keeps_parametric_presets_and_rejects_fixed5() {
+        let mut preset = crate::eq::preset::flat_preset(BandMode::Parametric10);
+        preset.bands[0] = EqBand::parametric(80, FilterType::LowShelf, 4.5);
+        let bands = parametric_bands(&preset).unwrap();
+        assert_eq!(
+            bands[0],
+            ParametricBand {
+                frequency: 80,
+                filter_type: FilterType::LowShelf,
+                gain: 4.5
+            }
+        );
+        let fixed5 = crate::eq::preset::flat_preset(BandMode::Fixed5);
+        assert!(parametric_bands(&fixed5).is_none());
+        // ApplyHwPreset still accepts it, resampled onto the ten bands.
+        assert_eq!(parametric_bands_resampled(&fixed5).len(), 10);
+    }
+
+    #[test]
+    fn parametric_eq_values_clamps_and_truncates() {
+        let hw = parametric_hw_eq(&shipped("nova_5.yaml")).unwrap();
+        let mut bands = parametric_bands(&flat_preset()).unwrap();
+        bands[0].gain = 15.0;
+        bands[1].gain = -11.0;
+        bands[2].frequency = 25000;
+        bands[3].filter_type = FilterType::HighShelf;
+        let long_name = "é".repeat(40); // 80 bytes
+        let v = parametric_eq_values(&hw, &bands, &long_name).unwrap();
+        assert_eq!(v["preset_type"], FieldValue::U8(1));
+        assert_eq!(v["band1_gain"], FieldValue::F32(10.0));
+        assert_eq!(v["band2_gain"], FieldValue::F32(-10.0));
+        assert_eq!(v["band3_frequency"], FieldValue::U16(20000));
+        assert_eq!(v["band4_filter_type"], FieldValue::U8(5));
+        assert_eq!(v["band10_q_factor"], FieldValue::F32(PARAMETRIC_DEFAULT_Q));
+        assert_eq!(v["name"], FieldValue::Str("é".repeat(30)));
+    }
+
+    #[test]
+    fn parametric_eq_values_rejects_unmapped_filter_type() {
+        let mut hw = parametric_hw_eq(&shipped("nova_5.yaml")).unwrap();
+        hw.filter_codes.remove(&FilterType::LowShelf);
+        let mut bands = parametric_bands(&flat_preset()).unwrap();
+        bands[0].filter_type = FilterType::LowShelf;
+        assert!(parametric_eq_values(&hw, &bands, "x").is_none());
+    }
 }
