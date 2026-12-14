@@ -77,14 +77,12 @@ structs:
       - {name: unused,             type: uint8}
       - {name: battery_status,     type: uint8, range: [0, 100]}
       - {name: charging_status,    type: uint8, range: [0, 3]}
-      # chatmix_game/chatmix_chat/radio_connection_status match the engine's
-      # cross-device field-name contract (main.rs's forward_events matches
-      # these literal names for live audio rebalancing and the virtual-sink
-      # wireless lifecycle) — see nova_7_gen2.yaml's sibling note, same bug,
-      # same fix, applied here on report (not independently) since the
-      # naming was identical.
-      - {name: chatmix_game, type: uint8, range: [0, 100]}
-      - {name: chatmix_chat, type: uint8, range: [0, 100]}
+      # NOTE: chatmix_game/chatmix_chat were removed from this struct. The
+      # Nova 5 has no physical chatmix dial; the firmware reports zeros in the
+      # bytes the family layout puts there, and the engine faithfully applied
+      # "chatmix 0%/0%" by muting both loopback sink-inputs (silence). With no
+      # dial and no software-chatmix struct for this device, chatmix is not a
+      # real feature here — the loopbacks stay at 100% instead.
 
   # 10-band PARAMETRIC EQ (frequency + filter type + gain + Q factor per
   # band). Write side: `parametric_eq`/`parametric_eq_bt` below, a 2-message
@@ -108,44 +106,49 @@ structs:
   # Shared by both write-side domains below via `{struct: parametric_eq_bands}`
   # — byte-identical band groups (only `connection_type`/`eqband_command`'s
   # constants, baked into each struct, differ between RF and BT).
+  # NOTE: Nova 5 firmware encodes the 16-bit band frequency and Q-factor fields
+  # little-endian on the wire (unlike the rest of the family, which is BE).
+  # Captured readback confirms LE: `20 00` = 32 Hz, `86 05` = 1414 (Q/1000).
+  # Hence `uint16_le` on those fields; the daemon codec serializes/deserializes
+  # them accordingly while the rest of the family keeps `uint16` (BE).
   parametric_eq_bands:
-    - {name: band1_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band1_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band1_filter_type, type: uint8,   range: [1, 5]}
     - {name: band1_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band1_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band2_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band2_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band2_filter_type, type: uint8,   range: [1, 5]}
     - {name: band2_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band2_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band3_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band3_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band3_filter_type, type: uint8,   range: [1, 5]}
     - {name: band3_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band3_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band4_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band4_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band4_filter_type, type: uint8,   range: [1, 5]}
     - {name: band4_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band4_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band5_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band5_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band5_filter_type, type: uint8,   range: [1, 5]}
     - {name: band5_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band5_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band6_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band6_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band6_filter_type, type: uint8,   range: [1, 5]}
     - {name: band6_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band6_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band7_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band7_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band7_filter_type, type: uint8,   range: [1, 5]}
     - {name: band7_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band7_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band8_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band8_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band8_filter_type, type: uint8,   range: [1, 5]}
     - {name: band8_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band8_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band9_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band9_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band9_filter_type, type: uint8,   range: [1, 5]}
     - {name: band9_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band9_q_factor,    type: float32, range: [0.2, 10.0]}
-    - {name: band10_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band10_frequency,   type: uint16_le,  range: [20, 20001]}
     - {name: band10_filter_type, type: uint8,   range: [1, 5]}
     - {name: band10_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band10_q_factor,    type: float32, range: [0.2, 10.0]}
@@ -175,46 +178,46 @@ structs:
     incoming:
       - {name: report_id,      type: uint8, constant: 0x00}
       - {name: command,        type: uint8, constant: 0x20}
-      - {name: band1_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band1_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band1_filter_type, type: uint8,  range: [1, 5]}
       - {name: band1_gain,        type: uint8,  range: [0, 40]}
-      - {name: band1_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band2_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band1_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band2_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band2_filter_type, type: uint8,  range: [1, 5]}
       - {name: band2_gain,        type: uint8,  range: [0, 40]}
-      - {name: band2_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band3_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band2_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band3_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band3_filter_type, type: uint8,  range: [1, 5]}
       - {name: band3_gain,        type: uint8,  range: [0, 40]}
-      - {name: band3_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band4_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band3_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band4_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band4_filter_type, type: uint8,  range: [1, 5]}
       - {name: band4_gain,        type: uint8,  range: [0, 40]}
-      - {name: band4_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band5_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band4_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band5_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band5_filter_type, type: uint8,  range: [1, 5]}
       - {name: band5_gain,        type: uint8,  range: [0, 40]}
-      - {name: band5_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band6_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band5_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band6_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band6_filter_type, type: uint8,  range: [1, 5]}
       - {name: band6_gain,        type: uint8,  range: [0, 40]}
-      - {name: band6_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band7_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band6_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band7_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band7_filter_type, type: uint8,  range: [1, 5]}
       - {name: band7_gain,        type: uint8,  range: [0, 40]}
-      - {name: band7_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band8_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band7_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band8_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band8_filter_type, type: uint8,  range: [1, 5]}
       - {name: band8_gain,        type: uint8,  range: [0, 40]}
-      - {name: band8_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band9_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band8_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band9_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band9_filter_type, type: uint8,  range: [1, 5]}
       - {name: band9_gain,        type: uint8,  range: [0, 40]}
-      - {name: band9_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band10_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band9_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band10_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band10_filter_type, type: uint8,  range: [1, 5]}
       - {name: band10_gain,        type: uint8,  range: [0, 40]}
-      - {name: band10_q_factor,    type: uint16, range: [200, 10000]}
+      - {name: band10_q_factor,    type: uint16_le, range: [200, 10000]}
       - {name: mic_volume,     type: uint8, range: [0, 15]}
       - {name: sidetone,       type: uint8, range: [0, 10]}
       - {name: volume_limiter, type: uint8, range: [0, 1]}
@@ -226,46 +229,46 @@ structs:
     incoming:
       - {name: report_id,      type: uint8, constant: 0x00}
       - {name: command,        type: uint8, constant: 0x22}
-      - {name: band1_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band1_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band1_filter_type, type: uint8,  range: [1, 5]}
       - {name: band1_gain,        type: uint8,  range: [0, 40]}
-      - {name: band1_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band2_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band1_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band2_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band2_filter_type, type: uint8,  range: [1, 5]}
       - {name: band2_gain,        type: uint8,  range: [0, 40]}
-      - {name: band2_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band3_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band2_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band3_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band3_filter_type, type: uint8,  range: [1, 5]}
       - {name: band3_gain,        type: uint8,  range: [0, 40]}
-      - {name: band3_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band4_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band3_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band4_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band4_filter_type, type: uint8,  range: [1, 5]}
       - {name: band4_gain,        type: uint8,  range: [0, 40]}
-      - {name: band4_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band5_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band4_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band5_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band5_filter_type, type: uint8,  range: [1, 5]}
       - {name: band5_gain,        type: uint8,  range: [0, 40]}
-      - {name: band5_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band6_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band5_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band6_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band6_filter_type, type: uint8,  range: [1, 5]}
       - {name: band6_gain,        type: uint8,  range: [0, 40]}
-      - {name: band6_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band7_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band6_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band7_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band7_filter_type, type: uint8,  range: [1, 5]}
       - {name: band7_gain,        type: uint8,  range: [0, 40]}
-      - {name: band7_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band8_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band7_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band8_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band8_filter_type, type: uint8,  range: [1, 5]}
       - {name: band8_gain,        type: uint8,  range: [0, 40]}
-      - {name: band8_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band9_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band8_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band9_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band9_filter_type, type: uint8,  range: [1, 5]}
       - {name: band9_gain,        type: uint8,  range: [0, 40]}
-      - {name: band9_q_factor,    type: uint16, range: [200, 10000]}
-      - {name: band10_frequency,   type: uint16, range: [20, 20001]}
+      - {name: band9_q_factor,    type: uint16_le, range: [200, 10000]}
+      - {name: band10_frequency,   type: uint16_le, range: [20, 20001]}
       - {name: band10_filter_type, type: uint8,  range: [1, 5]}
       - {name: band10_gain,        type: uint8,  range: [0, 40]}
-      - {name: band10_q_factor,    type: uint16, range: [200, 10000]}
+      - {name: band10_q_factor,    type: uint16_le, range: [200, 10000]}
 
   ux_settings:
     outgoing:
@@ -357,12 +360,6 @@ sync_events:
     fields:
       - {name: sidetone, byte: 2}
 
-  0x45:
-    emit: chatmix_changed
-    fields:
-      - {name: chatmix_game, byte: 2, role: chatmix_game}
-      - {name: chatmix_chat, byte: 3, role: chatmix_chat}
-
   0xA3:
     emit: power_inactivity_timer_changed
     fields:
@@ -396,9 +393,6 @@ sync_read:
       - {emit: connection_changed, field: radio_connection_status, transform: connection_status_to_label}
       - {emit: battery_changed,    field: battery_status,    display_type: percentage, role: battery_headset}
       - {emit: charging_changed,   field: charging_status,   transform: charging_status_to_label}
-      - emit: chatmix_changed
-        fields: [chatmix_game, chatmix_chat]
-        roles: [chatmix_game, chatmix_chat]
 
   - struct: audio_settings
     maps:

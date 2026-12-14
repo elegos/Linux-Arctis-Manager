@@ -291,7 +291,7 @@ impl<'a> Codec<'a> {
             let resolved = resolve_const(const_yaml, self.constants)?;
             let fv = yaml_to_fv(resolved, &def.field_type, &def.name)?;
             for _ in 0..count {
-                write_fv(&fv, buf);
+                write_fv(&fv, &def.field_type, buf);
             }
         } else {
             let fv = values
@@ -322,15 +322,15 @@ impl<'a> Codec<'a> {
                 return Ok(());
             }
             match (count, fv) {
-                (1, _) => write_fv(fv, buf),
+                (1, _) => write_fv(fv, &def.field_type, buf),
                 (_, FieldValue::Array(arr)) => {
                     for elem in arr {
-                        write_fv(elem, buf);
+                        write_fv(elem, &def.field_type, buf);
                     }
                 }
                 _ => {
                     for _ in 0..count {
-                        write_fv(fv, buf);
+                        write_fv(fv, &def.field_type, buf);
                     }
                 }
             }
@@ -490,7 +490,9 @@ fn yaml_to_fv(v: &Yaml, ft: &FieldType, field_name: &str) -> Result<FieldValue, 
     };
     match ft {
         FieldType::Uint8 => Ok(FieldValue::U8(v.as_u64().ok_or_else(not_int)? as u8)),
-        FieldType::Uint16 => Ok(FieldValue::U16(v.as_u64().ok_or_else(not_int)? as u16)),
+        FieldType::Uint16 | FieldType::Uint16Le => {
+            Ok(FieldValue::U16(v.as_u64().ok_or_else(not_int)? as u16))
+        }
         FieldType::Uint32 => Ok(FieldValue::U32(v.as_u64().ok_or_else(not_int)? as u32)),
         FieldType::Int8 => Ok(FieldValue::I8(v.as_i64().ok_or_else(not_int)? as i8)),
         FieldType::Int16 => Ok(FieldValue::I16(v.as_i64().ok_or_else(not_int)? as i16)),
@@ -514,10 +516,15 @@ fn yaml_to_fv(v: &Yaml, ft: &FieldType, field_name: &str) -> Result<FieldValue, 
     }
 }
 
-fn write_fv(fv: &FieldValue, buf: &mut Vec<u8>) {
+fn write_fv(fv: &FieldValue, ft: &FieldType, buf: &mut Vec<u8>) {
     match fv {
         FieldValue::U8(v) => buf.push(*v),
-        FieldValue::U16(v) => buf.extend_from_slice(&v.to_be_bytes()),
+        // `ft` only matters for `U16`: `Uint16Le` serializes little-endian;
+        // every other field type keeps the family-default big-endian order.
+        FieldValue::U16(v) => match ft {
+            FieldType::Uint16Le => buf.extend_from_slice(&v.to_le_bytes()),
+            _ => buf.extend_from_slice(&v.to_be_bytes()),
+        },
         FieldValue::U32(v) => buf.extend_from_slice(&v.to_be_bytes()),
         FieldValue::I8(v) => buf.push(*v as u8),
         FieldValue::I16(v) => buf.extend_from_slice(&v.to_be_bytes()),
@@ -525,7 +532,7 @@ fn write_fv(fv: &FieldValue, buf: &mut Vec<u8>) {
         FieldValue::F32(v) => buf.extend_from_slice(&v.to_be_bytes()),
         FieldValue::Bytes(v) => buf.extend_from_slice(v),
         FieldValue::Str(s) => buf.extend_from_slice(s.as_bytes()),
-        FieldValue::Array(arr) => arr.iter().for_each(|elem| write_fv(elem, buf)),
+        FieldValue::Array(arr) => arr.iter().for_each(|elem| write_fv(elem, ft, buf)),
     }
 }
 
@@ -560,6 +567,7 @@ fn read_fv(
     Ok(match ft {
         FieldType::Uint8 => FieldValue::U8(slice[0]),
         FieldType::Uint16 => FieldValue::U16(u16::from_be_bytes(slice.try_into().unwrap())),
+        FieldType::Uint16Le => FieldValue::U16(u16::from_le_bytes(slice.try_into().unwrap())),
         FieldType::Uint32 => FieldValue::U32(u32::from_be_bytes(slice.try_into().unwrap())),
         FieldType::Int8 => FieldValue::I8(slice[0] as i8),
         FieldType::Int16 => FieldValue::I16(i16::from_be_bytes(slice.try_into().unwrap())),
@@ -578,6 +586,7 @@ fn field_byte_size(
     match ft {
         FieldType::Uint8 => Ok(1),
         FieldType::Uint16 => Ok(2),
+        FieldType::Uint16Le => Ok(2),
         FieldType::Uint32 => Ok(4),
         FieldType::Int8 => Ok(1),
         FieldType::Int16 => Ok(2),
@@ -902,6 +911,22 @@ mod tests {
         let codec = Codec::new(&structs, no_consts());
         let result = codec.deserialize("s", &[0xAB, 0xCD]).unwrap();
         assert_eq!(result["v"], FieldValue::U16(0xABCD));
+    }
+
+    #[test]
+    fn uint16_le_serializes_and_deserializes_little_endian() {
+        let structs = single_struct("s", vec![field("v", FieldType::Uint16Le)]);
+        let codec = Codec::new(&structs, no_consts());
+
+        // Real Nova 5 capture: the Q-factor field arrives as `86 05`, which
+        // decodes to 1414 (Q/1000) when read as little-endian; the BE default
+        // would misread it as 34309 and fail the [200, 10000] range check.
+        let mut values = HashMap::new();
+        values.insert("v".to_string(), FieldValue::U16(1414));
+        assert_eq!(codec.serialize("s", &values).unwrap(), [0x86, 0x05]);
+
+        let result = codec.deserialize("s", &[0x86, 0x05]).unwrap();
+        assert_eq!(result["v"], FieldValue::U16(1414));
     }
 
     #[test]
