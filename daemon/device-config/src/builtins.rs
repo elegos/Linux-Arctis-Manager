@@ -192,29 +192,29 @@ pub fn parametric_eq_name_payload(
     vec![out]
 }
 
-/// The band-data message — `[report_id, eqband_command, connection_type,
-/// band_count × (frequency:u16 BE, filter_type:u8, gain, q_factor:u16 LE)]`.
-/// Re-encodes each band from the engine's wire shape (BE u16 frequency, u8
-/// filter type, BE f32 gain in dB, BE f32 Q factor) into the firmware's
-/// compact shape via `gain_encoding`; Q factor becomes a little-endian
-/// uint16 in thousandths on every known device (the vendor spec stores Q
-/// factor little-endian specifically — everything else is big-endian).
 /// Encodes `band_count` parametric-EQ bands starting at `bands_offset` in the
 /// raw codec-serialised `bytes`, appending each band's on-wire form —
-/// `[frequency_be(2), filter_type(1), gain(1), q_factor_le(2)]` — to `out`.
-/// Shared by every parametric-EQ payload transform; they differ only in how
-/// they build the header that precedes the band data.
+/// `[frequency(2), filter_type(1), gain(1), q_factor_le(2)]` — to `out`.
+/// The frequency keeps the codec's big-endian order unless
+/// `frequency_little_endian` is set. Shared by every parametric-EQ payload
+/// transform; they differ only in how they build the header that precedes
+/// the band data.
 fn encode_parametric_bands(
     out: &mut Vec<u8>,
     bytes: &[u8],
     bands_offset: usize,
     band_count: usize,
     gain_encoding: GainEncoding,
+    frequency_little_endian: bool,
 ) {
     for band in 0..band_count {
         let base = bands_offset + band * PARAMETRIC_EQ_BAND_SRC_SIZE;
-        // frequency: passthrough, 2 bytes BE
-        out.extend_from_slice(&bytes[base..base + 2]);
+        // frequency: 2 bytes, BE as serialised by the codec, or swapped to LE
+        if frequency_little_endian {
+            out.extend_from_slice(&[bytes[base + 1], bytes[base]]);
+        } else {
+            out.extend_from_slice(&bytes[base..base + 2]);
+        }
         // filter_type: passthrough
         out.push(bytes[base + 2]);
         // gain: f32 dB -> device-specific byte encoding
@@ -227,11 +227,45 @@ fn encode_parametric_bands(
     }
 }
 
+/// How the band-data message is framed on the wire, beyond the gain byte
+/// (see [`GainEncoding`]). The default — a `connection_type` byte after
+/// `eqband_command` and big-endian band frequencies — is the layout the
+/// Nova 7 Gen2 and Nova 3 Wireless configs were written against.
+#[derive(Clone, Copy, Debug)]
+pub struct BandsLayout {
+    /// Whether `connection_type` follows `eqband_command`. The Arctis Nova 5
+    /// takes the band data directly after its `0x33`/`0x34` command byte
+    /// (verified on hardware: a curve written that way reads back
+    /// bit-exact through `0x20`/`0x22`).
+    pub connection_type_byte: bool,
+    /// Whether each band's frequency is little-endian on the wire (Arctis
+    /// Nova 5, verified on hardware) instead of the codec's big-endian.
+    pub frequency_little_endian: bool,
+}
+
+impl Default for BandsLayout {
+    fn default() -> Self {
+        Self {
+            connection_type_byte: true,
+            frequency_little_endian: false,
+        }
+    }
+}
+
+/// The band-data message — `[report_id, eqband_command, {connection_type},
+/// band_count × (frequency:u16, filter_type:u8, gain, q_factor:u16 LE)]`.
+/// Re-encodes each band from the engine's wire shape (BE u16 frequency, u8
+/// filter type, BE f32 gain in dB, BE f32 Q factor) into the firmware's
+/// compact shape via `gain_encoding`; Q factor becomes a little-endian
+/// uint16 in thousandths on every known device (the vendor spec stores Q
+/// factor little-endian specifically). Whether the `connection_type` byte is
+/// present and the frequency's byte order come from `layout`.
 pub fn parametric_eq_bands_payload(
     bytes: &[u8],
     bands_offset: usize,
     band_count: usize,
     gain_encoding: GainEncoding,
+    layout: BandsLayout,
 ) -> Vec<Vec<u8>> {
     let name_offset = bands_offset + band_count * PARAMETRIC_EQ_BAND_SRC_SIZE;
     if bytes.len() < name_offset {
@@ -240,8 +274,17 @@ pub fn parametric_eq_bands_payload(
     let mut out = Vec::with_capacity(3 + band_count * 6);
     out.push(bytes[0]);
     out.push(bytes[4]);
-    out.push(bytes[2]);
-    encode_parametric_bands(&mut out, bytes, bands_offset, band_count, gain_encoding);
+    if layout.connection_type_byte {
+        out.push(bytes[2]);
+    }
+    encode_parametric_bands(
+        &mut out,
+        bytes,
+        bands_offset,
+        band_count,
+        gain_encoding,
+        layout.frequency_little_endian,
+    );
     vec![out]
 }
 
@@ -284,6 +327,7 @@ pub fn gamebuds_eq_bands_payload(
         bands_offset,
         band_count,
         GainEncoding::SignedTenthsDb,
+        false,
     );
     vec![out]
 }
@@ -364,19 +408,45 @@ pub fn parametric_eq_name_payload_args(bytes: &[u8], args: &BuiltinArgs) -> Vec<
     parametric_eq_name_payload(bytes, header_len, band_count)
 }
 
+/// Selects a [`BandsLayout`] from `payload_transform_args`' optional
+/// `connection_type_byte` (bool, default `true`) and `frequency_byte_order`
+/// (`big`, the default, or `little`) keys. `None` when either is present but
+/// unparsable.
+fn bands_layout_from_args(args: &BuiltinArgs) -> Option<BandsLayout> {
+    let default = BandsLayout::default();
+    let connection_type_byte = match args.get("connection_type_byte") {
+        None => default.connection_type_byte,
+        Some(v) => v.as_bool()?,
+    };
+    let frequency_little_endian = match args.get("frequency_byte_order") {
+        None => default.frequency_little_endian,
+        Some(v) => match v.as_str()? {
+            "big" => false,
+            "little" => true,
+            _ => return None,
+        },
+    };
+    Some(BandsLayout {
+        connection_type_byte,
+        frequency_little_endian,
+    })
+}
+
 /// The band-data message, generic over `payload_transform_args'`
 /// `header_len`/`band_count`/`gain_flavour` (+ the flavour's own args, see
-/// [`gain_encoding_from_args`]). Missing/unparsable args pass `bytes`
+/// [`gain_encoding_from_args`]) and the optional layout args (see
+/// [`bands_layout_from_args`]). Missing/unparsable args pass `bytes`
 /// through unchanged.
 pub fn parametric_eq_bands_payload_args(bytes: &[u8], args: &BuiltinArgs) -> Vec<Vec<u8>> {
-    let (Some(header_len), Some(band_count), Some(gain_encoding)) = (
+    let (Some(header_len), Some(band_count), Some(gain_encoding), Some(layout)) = (
         arg_usize(args, "header_len"),
         arg_usize(args, "band_count"),
         gain_encoding_from_args(args),
+        bands_layout_from_args(args),
     ) else {
         return vec![bytes.to_vec()];
     };
-    parametric_eq_bands_payload(bytes, header_len, band_count, gain_encoding)
+    parametric_eq_bands_payload(bytes, header_len, band_count, gain_encoding, layout)
 }
 
 /// The commit message, generic over `payload_transform_args'`
@@ -414,7 +484,14 @@ pub fn parametric_eq_named_slot_payload(
         return vec![bytes.to_vec()];
     }
     let mut out = bytes[0..header_len].to_vec();
-    encode_parametric_bands(&mut out, bytes, header_len, band_count, gain_encoding);
+    encode_parametric_bands(
+        &mut out,
+        bytes,
+        header_len,
+        band_count,
+        gain_encoding,
+        false,
+    );
     vec![out]
 }
 
@@ -1074,6 +1151,8 @@ mod tests {
             ("gain_flavour", "unsigned_half_db_offset".into()),
             ("offset_db", 10.0.into()),
             ("clamp_max", 40.into()),
+            ("connection_type_byte", false.into()),
+            ("frequency_byte_order", "little".into()),
         ])
     }
 
@@ -1093,18 +1172,62 @@ mod tests {
         bands[0] = (1000, 1, -1.2, 1.414);
         // 12.0 dB -> round(2*(10+12)) = 44, clamped to 40 (0x28); 10.0 Q -> 10000 LE
         bands[1] = (20000, 5, 12.0, 10.0);
-        let input = nova5_eq_input(0x02, 1, &bands, "");
+        let input = nova5_eq_input(0x01, 1, &bands, "");
         let result = parametric_eq_bands_payload_args(&input, &nova5_bands_args());
         assert_eq!(result.len(), 1);
         let p = &result[0];
         assert_eq!(
-            &p[0..3],
-            [0x00, 0x33, 0x02],
-            "report_id, 0x33, connection_type"
+            &p[0..2],
+            [0x00, 0x33],
+            "report_id, 0x33, no connection_type"
         );
-        assert_eq!(&p[3..9], [0x03, 0xE8, 0x01, 0x12, 0x86, 0x05]);
-        assert_eq!(&p[9..15], [0x4E, 0x20, 0x05, 0x28, 0x10, 0x27]);
-        assert_eq!(p.len(), 3 + 10 * 6);
+        // frequency little-endian: 1000 = [0xE8, 0x03], 20000 = [0x20, 0x4E]
+        assert_eq!(&p[2..8], [0xE8, 0x03, 0x01, 0x12, 0x86, 0x05]);
+        assert_eq!(&p[8..14], [0x20, 0x4E, 0x05, 0x28, 0x10, 0x27]);
+        assert_eq!(p.len(), 2 + 10 * 6);
+    }
+
+    /// The flat curve as read back from a real Arctis Nova 5 (dongle firmware
+    /// 0.1.22.0, headset 1.7) through `0x20`: bytes 1..=60 of the reply.
+    /// Writing `0x33` followed by exactly these 60 bytes reads back
+    /// bit-exact, so the band message must reproduce them byte for byte.
+    const NOVA5_FLAT_BANDS: [u8; 60] = [
+        0x20, 0x00, 0x01, 0x14, 0x86, 0x05, // 32 Hz
+        0x40, 0x00, 0x01, 0x14, 0x86, 0x05, // 64 Hz
+        0x7d, 0x00, 0x01, 0x14, 0x86, 0x05, // 125 Hz
+        0xfa, 0x00, 0x01, 0x14, 0x86, 0x05, // 250 Hz
+        0xf4, 0x01, 0x01, 0x14, 0x86, 0x05, // 500 Hz
+        0xe8, 0x03, 0x01, 0x14, 0x86, 0x05, // 1 kHz
+        0xd0, 0x07, 0x01, 0x14, 0x86, 0x05, // 2 kHz
+        0xa0, 0x0f, 0x01, 0x14, 0x86, 0x05, // 4 kHz
+        0x40, 0x1f, 0x01, 0x14, 0x86, 0x05, // 8 kHz
+        0x80, 0x3e, 0x01, 0x14, 0x86, 0x05, // 16 kHz
+    ];
+
+    #[test]
+    fn nova5_eq_bands_payload_matches_hardware_flat_curve() {
+        let freqs: [u16; 10] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+        let bands = freqs.map(|f| (f, 1u8, 0.0f32, 1.414f32));
+        for (connection_type, command) in [(0x00, 0x33), (0x01, 0x34)] {
+            let mut input = nova5_eq_input(connection_type, 1, &bands, "Flat");
+            input[4] = command;
+            let result = parametric_eq_bands_payload_args(&input, &nova5_bands_args());
+            assert_eq!(result.len(), 1);
+            let p = &result[0];
+            assert_eq!(&p[0..2], [0x00, command]);
+            assert_eq!(&p[2..], NOVA5_FLAT_BANDS);
+        }
+    }
+
+    #[test]
+    fn parametric_eq_bands_payload_args_unknown_byte_order_passthrough() {
+        let input = nova5_eq_input(0x00, 0, &[FLAT_BAND; 10], "");
+        let mut a = nova5_bands_args();
+        a.insert("frequency_byte_order".to_string(), "middle".into());
+        assert_eq!(
+            parametric_eq_bands_payload_args(&input, &a),
+            vec![input.clone()]
+        );
     }
 
     #[test]
@@ -1113,7 +1236,7 @@ mod tests {
         bands[0] = (100, 1, -100.0, 0.2); // way below -10dB — must clamp, not wrap
         let input = nova5_eq_input(0x00, 0, &bands, "");
         let result = parametric_eq_bands_payload_args(&input, &nova5_bands_args());
-        assert_eq!(result[0][6], 0, "gain byte clamped to 0");
+        assert_eq!(result[0][5], 0, "gain byte clamped to 0");
     }
 
     // ── nova_elite named-slot EQ (single-message write) ──────────────────────

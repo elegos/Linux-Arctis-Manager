@@ -1532,7 +1532,7 @@ apis:
       steps:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_name", payload_transform_args: {header_len: 5, band_count: 10}}
         - {sleep_ms: 600}
-        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40}}
+        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40, connection_type_byte: false, frequency_byte_order: little}}
 "#);
         let mut values = HashMap::new();
         values.insert("preset_type".to_string(), FieldValue::U8(1));
@@ -1574,17 +1574,79 @@ apis:
         assert_eq!(&msg1[0..4], [0x00, 0xA5, 0x00, 0x01]);
         assert_eq!(&msg1[4..8], b"Bass");
 
-        // Message 2: report_id, 0x33, connection_type, then band1's
-        // re-encoded data (freq 1000 = 0x03E8 BE, filter 1, gain -1.2dB ->
-        // round(2*(10-1.2))=18 (0x12, unsigned — not Gen2's signed -12), Q
-        // 1.414 -> 1414 little-endian [0x86, 0x05]).
-        assert_eq!(&msg2[0..3], [0x00, 0x33, 0x00]);
-        assert_eq!(&msg2[3..9], [0x03, 0xE8, 0x01, 0x12, 0x86, 0x05]);
+        // Message 2: report_id, 0x33 and, with no connection_type byte in
+        // between, band1's re-encoded data (freq 1000 = 0x03E8 little-endian,
+        // filter 1, gain -1.2dB -> round(2*(10-1.2))=18 (0x12, unsigned — not
+        // Gen2's signed -12), Q 1.414 -> 1414 little-endian [0x86, 0x05]).
+        assert_eq!(&msg2[0..2], [0x00, 0x33]);
+        assert_eq!(&msg2[2..8], [0xE8, 0x03, 0x01, 0x12, 0x86, 0x05]);
 
         assert!(
             started.elapsed() >= Duration::from_millis(600),
             "the {{sleep_ms: 600}} step between messages must actually elapse"
         );
+    }
+
+    /// The shipped Nova 5 config, against bytes captured on a real Arctis
+    /// Nova 5 (dongle firmware 0.1.22.0, headset 1.7): the flat curve its
+    /// `0x20`/`0x22` readback returns must go out as `0x33`/`0x34` followed
+    /// directly by the same 60 band bytes (frequency little-endian, no
+    /// connection byte) — the framing that reads back bit-exact on hardware.
+    #[tokio::test]
+    async fn arctis_nova_5_parametric_eq_write_matches_hardware_framing() {
+        const FLAT_BANDS: [u8; 60] = [
+            0x20, 0x00, 0x01, 0x14, 0x86, 0x05, 0x40, 0x00, 0x01, 0x14, 0x86, 0x05, 0x7d, 0x00,
+            0x01, 0x14, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x14, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x14,
+            0x86, 0x05, 0xe8, 0x03, 0x01, 0x14, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x14, 0x86, 0x05,
+            0xa0, 0x0f, 0x01, 0x14, 0x86, 0x05, 0x40, 0x1f, 0x01, 0x14, 0x86, 0x05, 0x80, 0x3e,
+            0x01, 0x14, 0x86, 0x05,
+        ];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+
+        let freqs: [u16; 10] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+        for (api_name, slot, band_command) in [
+            ("parametric_eq", 0x00u8, 0x33u8),
+            ("parametric_eq_bt", 0x01, 0x34),
+        ] {
+            let mut values = HashMap::new();
+            values.insert("preset_type".to_string(), FieldValue::U8(1));
+            values.insert("name".to_string(), FieldValue::Str("Flat".to_string()));
+            for (i, freq) in freqs.iter().enumerate() {
+                let band = i + 1;
+                values.insert(format!("band{band}_frequency"), FieldValue::U16(*freq));
+                values.insert(format!("band{band}_filter_type"), FieldValue::U8(1));
+                values.insert(format!("band{band}_gain"), FieldValue::F32(0.0));
+                values.insert(format!("band{band}_q_factor"), FieldValue::F32(1.414));
+            }
+
+            let (engine_fd, peer_fd) = make_pair();
+            let session_config = config.clone();
+            let task = tokio::spawn(async move {
+                let mut s = DeviceSession::new(session_config, engine_fd).expect("from_fd");
+                s.write_api_direct(api_name, values).await
+            });
+
+            let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+            let name_msg = peer
+                .read_interrupt(Duration::from_millis(500))
+                .await
+                .expect("name message");
+            let bands_msg = peer
+                .read_interrupt(Duration::from_secs(2))
+                .await
+                .expect("bands message");
+            task.await.unwrap().unwrap();
+
+            // `A5 <slot> <class> <name>`, zero-padded.
+            assert_eq!(&name_msg[0..4], [0x00, 0xA5, slot, 0x01]);
+            assert_eq!(&name_msg[4..8], b"Flat");
+            assert!(name_msg[8..].iter().all(|&b| b == 0));
+
+            assert_eq!(&bands_msg[0..2], [0x00, band_command], "{api_name}");
+            assert_eq!(&bands_msg[2..62], FLAT_BANDS, "{api_name}");
+            assert!(bands_msg[62..].iter().all(|&b| b == 0), "{api_name}");
+        }
     }
 
     // ── E6-S4: EQ preset selection ────────────────────────────────────────────
