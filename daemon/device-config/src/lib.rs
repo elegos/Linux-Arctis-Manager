@@ -64,6 +64,14 @@ impl From<std::io::Error> for LoadError {
 pub enum FieldType {
     Uint8,
     Uint16,
+    /// Like `Uint16`, but little-endian on the wire. The value-level
+    /// representation is identical (`FieldValue::U16`) — only the serialized
+    /// byte order differs. Needed for firmware families whose 16-bit wire
+    /// fields are LE: the Arctis Nova 5 sends EQ band frequencies and Q
+    /// factors as little-endian `uint16` (captured wire bytes `20 00` = 32 Hz,
+    /// `86 05` = 1414 Q-in-thousandths), where the rest of the family is BE.
+    #[serde(rename = "uint16_le")]
+    Uint16Le,
     Uint32,
     /// Signed, two's-complement. Decodes/encodes with the same bit pattern
     /// as `Uint8`, just reinterpreted as negative above 0x7F — needed for
