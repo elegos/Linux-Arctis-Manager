@@ -1226,6 +1226,88 @@ sync_events:
         let _ = tokio::time::timeout(Duration::from_millis(500), task).await;
     }
 
+    // ── Arctis Nova 5: firmware versions and serial number ─────────────────
+
+    /// Reads `api_name` from the shipped Nova 5 config against an unnumbered
+    /// `reply` (command byte first, as on hardware) and returns its fields.
+    async fn nova_5_read(api_name: &'static str, reply: [u8; 64]) -> HashMap<String, FieldValue> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+        let (engine_fd, peer_fd) = make_pair();
+        let task = tokio::spawn(async move {
+            let mut s = DeviceSession::new(config, engine_fd).expect("from_fd");
+            let read_op = {
+                let api = ApiExecutor::new(&s.config);
+                api.prepare_read(api_name).unwrap()
+            };
+            let (response, _stray) = s.execute_read_op(&read_op).await?;
+            let api = ApiExecutor::new(&s.config);
+            Ok::<_, EngineError>(api.parse_response(api_name, &response).unwrap())
+        });
+        let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+        let request = peer
+            .read_interrupt(Duration::from_millis(500))
+            .await
+            .expect("read request");
+        assert_eq!(&request[..2], [0x00, reply[0]]);
+        peer.write_interrupt(&reply).await.unwrap();
+        task.await.unwrap().unwrap()
+    }
+
+    /// Arctis Nova 5 firmware readout, framed as on a real Nova 5 (dongle
+    /// firmware 0.1.22.0, headset 1.7): dongle version at [1..12], headset
+    /// at [25..36] (all zeros while the headset is off), stale bytes after.
+    #[tokio::test]
+    async fn arctis_nova_5_firmware_version_read() {
+        let mut reply = [b'9'; 64]; // stale tail from an earlier reply
+        reply[0] = 0x10;
+        reply[1..13].copy_from_slice(b"0.01.022.000");
+        reply[25..37].copy_from_slice(b"000000001.07");
+        let fields = nova_5_read("firmware_version", reply).await;
+        assert_eq!(
+            fields["dongle_firmware"],
+            FieldValue::Str("0.01.022.000".into())
+        );
+        assert_eq!(
+            fields["headset_firmware"],
+            FieldValue::Str("000000001.07".into())
+        );
+
+        // Headset off: its 12 bytes are zero.
+        reply[25..37].fill(0);
+        let fields = nova_5_read("firmware_version", reply).await;
+        assert_eq!(fields["headset_firmware"], FieldValue::Str(String::new()));
+
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+        let reader = SyncReader::new(&config);
+        let entry = reader
+            .entries()
+            .iter()
+            .find(|e| e.struct_name == "firmware_version")
+            .expect("firmware_version is part of sync_read");
+        let events = reader.map_entry(entry, &fields).unwrap();
+        assert_eq!(events[0].signal, "firmware_version_changed");
+        assert_eq!(
+            events[0].fields["dongle_firmware"],
+            EventValue::Field(FieldValue::Str("0.01.022.000".into()))
+        );
+    }
+
+    /// Arctis Nova 5 serial number: 19 ASCII digits from [1], stale tail
+    /// after them (digits here are made up).
+    #[tokio::test]
+    async fn arctis_nova_5_serial_number_read() {
+        let mut reply = [b'7'; 64];
+        reply[0] = 0x12;
+        reply[1..20].copy_from_slice(b"1234567890123456789");
+        let fields = nova_5_read("serial_number", reply).await;
+        assert_eq!(
+            fields["serial_number"],
+            FieldValue::Str("1234567890123456789".into())
+        );
+    }
+
     // ── E6-S3: custom EQ write (builtin:custom_eq_gains) ─────────────────────
 
     #[tokio::test]

@@ -536,11 +536,23 @@ fn read_fv(
     size: Option<u32>,
     field_name: &str,
 ) -> Result<FieldValue, CodecError> {
-    // varstring consumes every remaining byte in the buffer — it doesn't have
-    // a declared size, and it's always the last field in its layout.
+    // An unsized varstring consumes every remaining byte in the buffer (it's
+    // then the last field in its layout); a sized one reads exactly `size`
+    // bytes, so it can sit mid-struct and ignores whatever follows it (e.g.
+    // a stale tail the device doesn't clear between replies).
     if matches!(ft, FieldType::VarString) {
-        let raw = &bytes[*cursor..];
-        *cursor = bytes.len();
+        let raw = match size {
+            Some(size) => {
+                let needed = size as usize;
+                let available = bytes.len().saturating_sub(*cursor);
+                if available < needed {
+                    return Err(CodecError::BufferTooShort { needed, available });
+                }
+                &bytes[*cursor..*cursor + needed]
+            }
+            None => &bytes[*cursor..],
+        };
+        *cursor += raw.len();
         let trimmed = match raw.iter().position(|&b| b == 0) {
             Some(nul_at) => &raw[..nul_at],
             None => raw,
@@ -875,6 +887,60 @@ mod tests {
     }
 
     // ── Deserialize ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn deserialize_sized_varstring_reads_exactly_size_bytes() {
+        // Arctis Nova 5 `0x10` reply shape: 12 ASCII bytes, 12 other bytes,
+        // 12 ASCII bytes, then a stale tail from an earlier reply.
+        let structs = single_struct(
+            "s",
+            vec![
+                sized_varstring_field("dongle", 12),
+                FieldOrRef::Field(FieldDef {
+                    name: "gap".to_string(),
+                    field_type: FieldType::ByteArray,
+                    constant: None,
+                    range: None,
+                    values: None,
+                    values_mapping: None,
+                    repeat: None,
+                    size: Some(12),
+                    status_field: None,
+                }),
+                sized_varstring_field("headset", 12),
+            ],
+        );
+        let codec = Codec::new(&structs, no_consts());
+        let mut bytes = b"0.01.022.000".to_vec();
+        bytes.extend_from_slice(&[0xAA; 12]);
+        bytes.extend_from_slice(b"000000001.07");
+        bytes.extend_from_slice(b"stale tail");
+        let decoded = codec.deserialize("s", &bytes).unwrap();
+        assert_eq!(decoded["dongle"], FieldValue::Str("0.01.022.000".into()));
+        assert_eq!(decoded["headset"], FieldValue::Str("000000001.07".into()));
+    }
+
+    #[test]
+    fn deserialize_sized_varstring_all_zero_is_empty() {
+        let structs = single_struct("s", vec![sized_varstring_field("v", 4)]);
+        let codec = Codec::new(&structs, no_consts());
+        let decoded = codec.deserialize("s", &[0, 0, 0, 0, b'x']).unwrap();
+        assert_eq!(decoded["v"], FieldValue::Str(String::new()));
+    }
+
+    #[test]
+    fn deserialize_sized_varstring_too_short_errors() {
+        let structs = single_struct("s", vec![sized_varstring_field("v", 4)]);
+        let codec = Codec::new(&structs, no_consts());
+        let err = codec.deserialize("s", b"ab").unwrap_err();
+        assert!(matches!(
+            err,
+            CodecError::BufferTooShort {
+                needed: 4,
+                available: 2
+            }
+        ));
+    }
 
     #[test]
     fn deserialize_excludes_constant_fields() {
