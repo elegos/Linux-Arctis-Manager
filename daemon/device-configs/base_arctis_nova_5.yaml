@@ -327,19 +327,27 @@ apis:
   # this exact write sequence (v2/raw spec calls it out as "might only be
   # applicable to Nova 5"). No commit/update_complete step, unlike the
   # Arctis Nova 7 Gen2 family's 3-message write.
+  #
+  # Band message framing, verified on a Nova 5 (dongle firmware 0.1.22.0,
+  # headset 1.7): the 60 band bytes follow 0x33/0x34 directly — no
+  # connection_type byte in between — and each band's frequency is
+  # little-endian (`20 00` = 32 Hz in the 0x20 readback). A curve written as
+  # `33 <60 band bytes>` reads back bit-exact through 0x20 (0x34 through
+  # 0x22, leaving the 2.4 GHz curve untouched), hence
+  # `connection_type_byte: false` and `frequency_byte_order: little` below.
   parametric_eq:
     write:
       steps:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_name", payload_transform_args: {header_len: 5, band_count: 10}}
         - {sleep_ms: 600}
-        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40}}
+        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40, connection_type_byte: false, frequency_byte_order: little}}
 
   parametric_eq_bt:
     write:
       steps:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_name", payload_transform_args: {header_len: 5, band_count: 10}}
         - {sleep_ms: 600}
-        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40}}
+        - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40, connection_type_byte: false, frequency_byte_order: little}}
 
 sync_events:
   0x27:
