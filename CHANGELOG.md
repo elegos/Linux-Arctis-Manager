@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `install.sh` is now a guided installer: it installs the Arch, Fedora (release package or COPR), Debian, Ubuntu and Linux Mint packages, falls back to the user-level install elsewhere, adds the Plasma widget or GNOME extension, removes a v2 install first, and can uninstall everything again.
+- Arctis Nova 5 / 5X: Audio Mode setting (2.4 GHz dongle / Bluetooth), the audio source the headset's QuickSwitch button toggles. Measured on a Nova 5: at Bluetooth the headset offers A2DP (played mixed with the dongle) and the dongle's USB microphone is silent; at 2.4 GHz it withdraws A2DP and the dongle's microphone carries sound. During a Bluetooth call (HFP) the microphone goes to Bluetooth at either value. The status page follows the QuickSwitch button.
 
 ### Changed
 
