@@ -185,6 +185,32 @@ apis:
       payload_transform: builtin:transform_bitmap_sub_payload
 ```
 
+### `hw_eq: true` (parametric hardware EQ)
+
+An api whose struct is a parametric EQ write — `preset_type`, `name`, and
+`band{N}_frequency` / `band{N}_filter_type` / `band{N}_gain` /
+`band{N}_q_factor` per band — can be flagged `hw_eq: true` to let the
+equalizer pipeline (`hardware`/`auto` backend, `ApplyHwPreset`) drive it.
+Every flagged api receives the same curve. The `band1_filter_type` field's
+`values_mapping` tells the engine the device code of each preset filter
+shape (`peaking`, `low_shelf`, `high_shelf`; other labels are kept for
+documentation). Flag an api only once its write has been checked on real
+hardware.
+
+```yaml
+structs:
+  parametric_eq_bands:
+    - {name: band1_frequency,   type: uint16,  range: [20, 20001]}
+    - {name: band1_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
+    # ...
+
+apis:
+  parametric_eq:
+    hw_eq: true
+    write:
+      steps: [...]
+```
+
 ### Transport types
 
 | Transport | Spec name | Typical use |

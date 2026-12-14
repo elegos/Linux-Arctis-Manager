@@ -1649,6 +1649,53 @@ apis:
         }
     }
 
+    /// The engine's hardware EQ path end to end on the shipped Nova 5 config:
+    /// the flat preset, turned into field values by `eq_manager`, must leave
+    /// the session as the exact flat curve a real Nova 5 (dongle firmware
+    /// 0.1.22.0, headset 1.7) reports through `0x20`, on both radio domains.
+    #[tokio::test]
+    async fn arctis_nova_5_hw_eq_flat_preset_writes_factory_flat_curve() {
+        use crate::eq::preset::{flat_preset, BandMode};
+        use crate::eq_manager::{parametric_bands, parametric_eq_values, parametric_hw_eq};
+
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+        let hw = parametric_hw_eq(&config).unwrap();
+        let bands = parametric_bands(&flat_preset(BandMode::Fixed10)).unwrap();
+        let values = parametric_eq_values(&hw, &bands, "Flat").unwrap();
+
+        let reply_hex = "20 00 01 14 86 05 40 00 01 14 86 05 7d 00 01 14 86 05 fa 00 01 14 86 05 \
+                         f4 01 01 14 86 05 e8 03 01 14 86 05 d0 07 01 14 86 05 a0 0f 01 14 86 05 \
+                         40 1f 01 14 86 05 80 3e 01 14 86 05";
+        let flat_bands: Vec<u8> = reply_hex
+            .split_whitespace()
+            .map(|b| u8::from_str_radix(b, 16).unwrap())
+            .collect();
+
+        for (api_name, band_command) in [("parametric_eq", 0x33u8), ("parametric_eq_bt", 0x34)] {
+            let (engine_fd, peer_fd) = make_pair();
+            let session_config = config.clone();
+            let api_values = values.clone();
+            let api = api_name.to_string();
+            let task = tokio::spawn(async move {
+                let mut s = DeviceSession::new(session_config, engine_fd).expect("from_fd");
+                s.write_api_direct(&api, api_values).await
+            });
+            let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+            let _name_msg = peer
+                .read_interrupt(Duration::from_millis(500))
+                .await
+                .expect("name message");
+            let bands_msg = peer
+                .read_interrupt(Duration::from_secs(2))
+                .await
+                .expect("bands message");
+            task.await.unwrap().unwrap();
+            assert_eq!(&bands_msg[0..2], [0x00, band_command], "{api_name}");
+            assert_eq!(&bands_msg[2..62], flat_bands.as_slice(), "{api_name}");
+        }
+    }
+
     // ── E6-S4: EQ preset selection ────────────────────────────────────────────
 
     #[tokio::test]

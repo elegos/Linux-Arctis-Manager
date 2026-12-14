@@ -350,23 +350,19 @@ impl EqInterface {
         use crate::eq::resample;
         let ladspa_available = crate::eq::ladspa::check_plugin_available().await;
         let state = self.state.lock().await;
-        let (has_hw_eq, hw_band_mode): (bool, Option<&str>) = state
+        let hw_mode: Option<BandMode> = state
             .devices
             .values()
-            .find_map(|entry| {
-                let apis = entry.config.apis.as_ref()?;
-                if apis.contains_key("custom_eq") {
-                    Some((true, Some("fixed_10")))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or((false, None));
-        let hw_freqs: Vec<f32> = if has_hw_eq {
-            resample::hw_freqs_for_mode(BandMode::Fixed10).to_vec()
-        } else {
-            vec![]
-        };
+            .find_map(|entry| eq_manager::hw_eq_band_mode(&entry.config));
+        let has_hw_eq = hw_mode.is_some();
+        let hw_band_mode: Option<&str> = hw_mode.map(|m| match m {
+            BandMode::Fixed10 => "fixed_10",
+            BandMode::Parametric10 => "parametric_10",
+            BandMode::Fixed5 => "fixed_5",
+        });
+        let hw_freqs: Vec<f32> = hw_mode
+            .map(|m| resample::hw_freqs_for_mode(m).to_vec())
+            .unwrap_or_default();
         let fb = &self.focus_backend;
         serde_json::to_string(&serde_json::json!({
             "ladspa_available": ladspa_available,
@@ -388,23 +384,44 @@ impl EqInterface {
         let preset = load_preset(&preset_path(&self.settings_base_dir, &preset_name))
             .map_err(zbus::fdo::Error::Failed)?;
 
-        let cmd_tx = {
+        let (cmd_tx, parametric_ctx) = {
             let state = self.state.lock().await;
-            let entry = state
-                .devices
-                .values()
-                .find(|e| {
-                    e.config
-                        .apis
-                        .as_ref()
-                        .map(|a| a.contains_key("custom_eq"))
-                        .unwrap_or(false)
-                })
-                .ok_or_else(|| {
-                    zbus::fdo::Error::Failed("no device with hardware EQ connected".into())
-                })?;
-            entry.cmd_tx.clone()
+            let entry = state.devices.values().find(|e| {
+                e.config
+                    .apis
+                    .as_ref()
+                    .map(|a| a.contains_key("custom_eq"))
+                    .unwrap_or(false)
+            });
+            match entry {
+                Some(entry) => (Some(entry.cmd_tx.clone()), None),
+                None => (
+                    None,
+                    eq_manager::build_hw_eq_context(&state)
+                        .and_then(|c| Some((c.cmd_tx, c.parametric?))),
+                ),
+            }
         };
+
+        // Parametric hardware EQ (no preset slots): write the curve as-is,
+        // resampled onto the standard ten bands when it isn't one already.
+        if let Some((parametric_tx, parametric)) = parametric_ctx {
+            let bands = eq_manager::parametric_bands_resampled(&preset);
+            if !eq_manager::write_parametric_hw_eq(
+                &parametric_tx,
+                &parametric,
+                &bands,
+                &preset.name,
+            )
+            .await
+            {
+                return Err(zbus::fdo::Error::Failed("hardware EQ write failed".into()));
+            }
+            return Ok(String::new());
+        }
+        let cmd_tx = cmd_tx.ok_or_else(|| {
+            zbus::fdo::Error::Failed("no device with hardware EQ connected".into())
+        })?;
 
         let gains = resample::resample(&preset, &resample::FIXED_10_HZ, (-10.0, 10.0));
 
@@ -2438,7 +2455,7 @@ fn field_to_schema(fdef: &FieldDef, current_val: Option<&JsonValue>) -> JsonValu
 
 /// Return the "outgoing" (write-side) flat list of concrete `FieldDef`s for
 /// a struct, resolving one level of `{struct: name}` references.
-fn outgoing_fields<'a>(
+pub(crate) fn outgoing_fields<'a>(
     struct_def: &'a StructDef,
     all_structs: &'a HashMap<String, StructDef>,
 ) -> Vec<&'a FieldDef> {
@@ -3129,6 +3146,7 @@ mod tests {
                     payload_transform_args: None,
                 })),
                 action: false,
+                hw_eq: false,
             },
         );
         let config = DeviceConfig {
@@ -3432,6 +3450,7 @@ apis:
                     payload_transform_args: None,
                 })),
                 action: true,
+                hw_eq: false,
             },
         );
 
@@ -3479,6 +3498,7 @@ apis:
                     payload_transform_args: None,
                 })),
                 action: true,
+                hw_eq: false,
             },
         );
 

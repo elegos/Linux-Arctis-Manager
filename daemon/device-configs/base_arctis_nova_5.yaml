@@ -108,45 +108,48 @@ structs:
   # Shared by both write-side domains below via `{struct: parametric_eq_bands}`
   # — byte-identical band groups (only `connection_type`/`eqband_command`'s
   # constants, baked into each struct, differ between RF and BT).
+  # Filter-type codes (verified on a Nova 5): 1 peaking, 2 low-pass,
+  # 3 high-pass, 4 low shelf, 5 high shelf. The engine's hardware EQ path
+  # maps a preset's `filter_type` onto them through `values_mapping`.
   parametric_eq_bands:
     - {name: band1_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band1_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band1_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band1_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band1_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band2_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band2_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band2_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band2_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band2_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band3_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band3_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band3_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band3_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band3_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band4_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band4_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band4_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band4_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band4_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band5_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band5_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band5_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band5_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band5_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band6_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band6_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band6_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band6_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band6_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band7_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band7_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band7_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band7_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band7_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band8_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band8_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band8_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band8_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band8_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band9_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band9_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band9_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band9_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band9_q_factor,    type: float32, range: [0.2, 10.0]}
     - {name: band10_frequency,   type: uint16,  range: [20, 20001]}
-    - {name: band10_filter_type, type: uint8,   range: [1, 5]}
+    - {name: band10_filter_type, type: uint8,   range: [1, 5], values_mapping: {"1": peaking, "2": low_pass, "3": high_pass, "4": low_shelf, "5": high_shelf}}
     - {name: band10_gain,        type: float32, range: [-12.0, 12.0]}
     - {name: band10_q_factor,    type: float32, range: [0.2, 10.0]}
 
@@ -335,7 +338,11 @@ apis:
   # `33 <60 band bytes>` reads back bit-exact through 0x20 (0x34 through
   # 0x22, leaving the 2.4 GHz curve untouched), hence
   # `connection_type_byte: false` and `frequency_byte_order: little` below.
+  # `hw_eq: true`: the equalizer pipeline (hardware/auto backend,
+  # ApplyHwPreset) writes its curve to both domains, so it follows the
+  # headset between 2.4 GHz and Bluetooth.
   parametric_eq:
+    hw_eq: true
     write:
       steps:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_name", payload_transform_args: {header_len: 5, band_count: 10}}
@@ -343,6 +350,7 @@ apis:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_bands", payload_transform_args: {header_len: 5, band_count: 10, gain_flavour: unsigned_half_db_offset, offset_db: 10.0, clamp_max: 40, connection_type_byte: false, frequency_byte_order: little}}
 
   parametric_eq_bt:
+    hw_eq: true
     write:
       steps:
         - {transport: HID_IO, chunk_size: 65, payload_transform: "builtin:parametric_eq_name", payload_transform_args: {header_len: 5, band_count: 10}}
