@@ -14,11 +14,6 @@ transforms:
     default: 2
     values: {0: 0, 1: 1, 4: 2, 10: 3}
 
-  wireless_mode_to_label:
-    type: case_int_to_str
-    default: UNKNOWN
-    values: {0: RANGE, 1: SPEED}
-
 structs:
   # This family has no report-ID byte on the wire; the firmware always expects
   # 0x00 in that position ("Data size + 1 to account for report ID 0" per the
@@ -49,12 +44,18 @@ structs:
     - {name: command,   type: uint8, constant: 0xAE}
     - {name: level,     type: uint8, range: [0, 3], status_field: muted_mic_brightness}
 
+  # Wireless mode, verified on a Nova 5 (dongle firmware 0.1.22.0, headset
+  # 1.7): `35 <0|1>` sets it (0 = extended range, 1 = speed), `36` reads it
+  # back at [1]. The setting key and the status field are both
+  # `wireless_mode`, and the status carries the raw 0/1, so the settings
+  # combo box shows the headset's real mode instead of always "Range".
   wireless_mode:
     - {name: report_id, type: uint8, constant: 0x00}
     - {name: command,   type: uint8, constant: 0x35}
     - name: mode
       type: uint8
       range: [0, 1]
+      status_field: wireless_mode
       values_mapping: {"0": "range", "1": "speed"}
 
   wireless_mode_status:
@@ -62,9 +63,9 @@ structs:
       - {name: report_id, type: uint8, constant: 0x00}
       - {name: command,   type: uint8, constant: 0x36}
     incoming:
-      - {name: report_id, type: uint8, constant: 0x00}
-      - {name: command,   type: uint8, constant: 0x36}
-      - {name: mode,      type: uint8, range: [0, 1]}
+      - {name: report_id,     type: uint8, constant: 0x00}
+      - {name: command,       type: uint8, constant: 0x36}
+      - {name: wireless_mode, type: uint8, range: [0, 1]}
 
   headset_status:
     outgoing:
@@ -417,7 +418,7 @@ sync_read:
 
   - struct: wireless_mode_status
     maps:
-      - {emit: wireless_mode_changed, field: mode, transform: wireless_mode_to_label}
+      - {emit: wireless_mode_changed, field: wireless_mode}
 
 lifecycle:
   init:

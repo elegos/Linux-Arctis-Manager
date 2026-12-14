@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Arctis Nova 5 / 5X: the Wireless Mode setting shows the headset's actual mode (Speed or Range) instead of always Range. A Wireless Mode saved with an earlier version is not re-applied on reconnect; set it once more.
+
 ## [3.0.0-rc1]
 
 ### Fixed
