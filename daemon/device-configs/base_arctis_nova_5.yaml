@@ -66,6 +66,43 @@ structs:
       - {name: command,   type: uint8, constant: 0x36}
       - {name: mode,      type: uint8, range: [0, 1]}
 
+  # Audio source / primary link (what the QuickSwitch button toggles),
+  # measured on a Nova 5 (dongle firmware 0.1.22.0, headset 1.7) with the
+  # dongle and a Bluetooth (PipeWire/BlueZ) host both connected:
+  # - `AA 00` (2.4 GHz): the headset withdraws A2DP (the host no longer
+  #   offers the A2DP sink and a playing A2DP stream stops; HFP stays
+  #   offered). Dongle playback plays and the dongle's USB microphone
+  #   carries signal.
+  # - `AA 01` (Bluetooth): A2DP is offered and plays, mixed with dongle
+  #   playback. The dongle's USB microphone is digital silence.
+  # While a Bluetooth call (HFP) is up, the microphone goes to Bluetooth
+  # at either value and the dongle's USB microphone is silent (CVSD and
+  # mSBC).
+  # No reply frame. The value survives a headset power cycle. At 1 the
+  # dongle still reports the headset as connected: `B0` and the `B9` event
+  # change only when the headset is switched off (`B9 02` at power-off,
+  # `B9 03` at power-on). `AB` reads the value back at [1], and QuickSwitch
+  # pushes `AA <mode> 03` on the sync interface. Same command bytes and
+  # names as the Nova 3 Wireless's and GameBuds' `audio_mode` (not measured
+  # on those devices).
+  audio_mode:
+    - {name: report_id, type: uint8, constant: 0x00}
+    - {name: command,   type: uint8, constant: 0xAA}
+    - name: mode
+      type: uint8
+      range: [0, 1]
+      status_field: audio_mode
+      values_mapping: {"0": dongle, "1": bluetooth}
+
+  get_audio_mode:
+    outgoing:
+      - {name: report_id, type: uint8, constant: 0x00}
+      - {name: command,   type: uint8, constant: 0xAB}
+    incoming:
+      - {name: report_id,  type: uint8, constant: 0x00}
+      - {name: command,    type: uint8, constant: 0xAB}
+      - {name: audio_mode, type: uint8, range: [0, 1]}
+
   headset_status:
     outgoing:
       - {name: report_id, type: uint8, constant: 0x00}
@@ -310,6 +347,12 @@ apis:
   wireless_mode_status:
     read: {transport: HID_IO, chunk_size: 65}
 
+  audio_mode:
+    write: {transport: HID_IO, chunk_size: 65}
+
+  get_audio_mode:
+    read: {transport: HID_IO, chunk_size: 65}
+
   headset_status:
     read: {transport: HID_IO, chunk_size: 65}
 
@@ -368,6 +411,12 @@ sync_events:
     fields:
       - {name: power_inactivity_timer, byte: 2}
 
+  # QuickSwitch button: `AA <mode> 03` (audio source, see `audio_mode`).
+  0xAA:
+    emit: audio_mode_changed
+    fields:
+      - {name: audio_mode, byte: 2}
+
   0xAE:
     emit: muted_mic_brightness_changed
     fields:
@@ -418,6 +467,13 @@ sync_read:
   - struct: wireless_mode_status
     maps:
       - {emit: wireless_mode_changed, field: mode, transform: wireless_mode_to_label}
+
+  # Raw 0/1 (no label transform), so the value matches the `audio_mode`
+  # setting's `values_mapping` keys both in the settings combo box and on
+  # the status page.
+  - struct: get_audio_mode
+    maps:
+      - {emit: audio_mode_changed, field: audio_mode}
 
 lifecycle:
   init:

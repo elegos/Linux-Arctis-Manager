@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Arctis Nova 5 / 5X: Audio Mode setting (2.4 GHz dongle / Bluetooth), the audio source the headset's QuickSwitch button toggles. Measured on a Nova 5: at Bluetooth the headset offers A2DP (played mixed with the dongle) and the dongle's USB microphone is silent; at 2.4 GHz it withdraws A2DP and the dongle's microphone carries sound. During a Bluetooth call (HFP) the microphone goes to Bluetooth at either value. The status page follows the QuickSwitch button.
+
 ## [3.0.0-rc1]
 
 ### Fixed

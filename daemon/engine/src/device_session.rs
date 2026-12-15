@@ -972,6 +972,77 @@ sync_read:
         assert_eq!(fields["chatmix_chat"], FieldValue::U8(50));
     }
 
+    /// Arctis Nova 5 audio mode (audio source), shipped config, framed as on
+    /// a real Nova 5 (dongle firmware 0.1.22.0, headset 1.7): `AA <mode>`
+    /// selects it (0 = 2.4 GHz, 1 = Bluetooth; on hardware 0 withdraws A2DP
+    /// and gives the dongle's USB mic signal, 1 offers A2DP mixed with dongle
+    /// playback and leaves the dongle's USB mic digitally silent; during an HFP
+    /// call the mic goes to Bluetooth at either value), `AB` reads it back at [1] (with the previous
+    /// reply's stale tail after it), and the QuickSwitch button pushes
+    /// `AA <mode> 03` on the sync interface.
+    #[tokio::test]
+    async fn arctis_nova_5_audio_mode_write_read_and_quickswitch_event() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+
+        // Write: 0x00 report id, then `AA 01`.
+        let (engine_fd, peer_fd) = make_pair();
+        let session_config = config.clone();
+        let task = tokio::spawn(async move {
+            let mut s = DeviceSession::new(session_config, engine_fd).expect("from_fd");
+            let values = HashMap::from([("mode".to_string(), FieldValue::U8(1))]);
+            s.write_api_direct("audio_mode", values).await
+        });
+        let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+        let request = peer
+            .read_interrupt(Duration::from_millis(500))
+            .await
+            .expect("audio mode write");
+        task.await.unwrap().unwrap();
+        assert_eq!(&request[..3], [0x00, 0xAA, 0x01]);
+
+        // Readback: unnumbered `AB 01`, stale bytes after it.
+        let (engine_fd, peer_fd) = make_pair();
+        let session_config = config.clone();
+        let task = tokio::spawn(async move {
+            let mut s = DeviceSession::new(session_config, engine_fd).expect("from_fd");
+            let read_op = {
+                let api = ApiExecutor::new(&s.config);
+                api.prepare_read("get_audio_mode").unwrap()
+            };
+            let (response, _stray) = s.execute_read_op(&read_op).await?;
+            let api = ApiExecutor::new(&s.config);
+            Ok::<_, EngineError>(api.parse_response("get_audio_mode", &response).unwrap())
+        });
+        let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+        let request = peer
+            .read_interrupt(Duration::from_millis(500))
+            .await
+            .expect("audio mode read request");
+        assert_eq!(&request[..2], [0x00, 0xAB]);
+        let mut reply = [0x5Au8; 64];
+        reply[..2].copy_from_slice(&[0xAB, 0x01]);
+        peer.write_interrupt(&reply).await.unwrap();
+        let fields = task.await.unwrap().unwrap();
+        assert_eq!(fields["audio_mode"], FieldValue::U8(1));
+
+        // QuickSwitch event, as the engine sees it on the unnumbered sync
+        // interface (synthetic report id 0x00 prepended).
+        let dispatcher = SyncDispatcher::new(&config);
+        for mode in [0u8, 1] {
+            let result = dispatcher
+                .dispatch(&[0x00, 0xAA, mode, 0x03])
+                .unwrap()
+                .expect("0xAA is a sync event");
+            let emit = result.emit.expect("emits audio_mode_changed");
+            assert_eq!(emit.signal, "audio_mode_changed");
+            assert_eq!(
+                emit.fields["audio_mode"],
+                EventValue::Field(FieldValue::U8(mode))
+            );
+        }
+    }
+
     /// Regression test for the Nova Pro Omni init hang: a device that shares
     /// one report ID across both async notifications and command replies
     /// (confirmed by its HID report descriptor, which declares numbered
