@@ -79,6 +79,9 @@ Requires:       libcap
 Requires:       pulseaudio-libs
 Requires:       hicolor-icon-theme
 
+# The software EQ is built on the SWH LADSPA plugins (mbeq_1197).
+Recommends:     ladspa-swh-plugins
+
 # Only needed for the AI voice changer's one-shot .pth -> ONNX voice-model
 # conversion tool (E10-S6a/S7) — a soft dependency since the rest of the
 # daemon (NC, EQ, sidetone, LADSPA voice changer, ...) doesn't need torch at

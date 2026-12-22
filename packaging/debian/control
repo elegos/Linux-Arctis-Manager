@@ -25,6 +25,7 @@ Depends: ${shlibs:Depends},
          libcap2-bin,
          libpulse0,
          hicolor-icon-theme
+Recommends: swh-plugins
 Suggests: python3-torch, wireplumber
 Description: SteelSeries Arctis manager for Linux
  Replaces the SteelSeries GG software to manage SteelSeries Arctis headsets

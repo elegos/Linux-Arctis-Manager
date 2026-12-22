@@ -24,7 +24,7 @@ build() {
 
 package_linux-arctis-manager() {
     pkgdesc="SteelSeries Arctis manager for Linux — native daemon and Qt6 GUI"
-    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse')
+    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse' 'swh-plugins')
     provides=('linux-arctis-manager')
     conflicts=('linux-arctis-manager-git')
     install=lam.install
