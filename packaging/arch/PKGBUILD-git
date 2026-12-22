@@ -1,11 +1,11 @@
-# Maintainer: Giacomo Furlan <g.furlan@accenture.com>
+# Maintainer: Giacomo Furlan <git@giacomofurlan.name>
 pkgbase=linux-arctis-manager-git
 pkgname=(linux-arctis-manager-git linux-arctis-manager-lang-git linux-arctis-manager-plasma-widget-git linux-arctis-manager-gnome-extension-git)
 pkgver=0  # populated by pkgver() below
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
-license=('MIT')
+license=('GPL-3.0-only')
 makedepends=('rust' 'cargo' 'mold' 'uv' 'python' 'git' 'glib2')
 source=("$pkgbase::git+https://github.com/elegos/Linux-Arctis-Manager.git#branch=main")
 sha256sums=('SKIP')

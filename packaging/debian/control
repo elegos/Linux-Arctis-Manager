@@ -1,7 +1,7 @@
 Source: linux-arctis-manager
 Section: utils
 Priority: optional
-Maintainer: Giacomo Furlan <g.furlan@accenture.com>
+Maintainer: Giacomo Furlan <git@giacomofurlan.name>
 Build-Depends: debhelper-compat (= 13),
                curl,
                mold,

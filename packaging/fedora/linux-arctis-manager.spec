@@ -3,7 +3,7 @@ Version:        3.0.0~rc1
 Release:        1%{?dist}
 Summary:        SteelSeries Arctis manager for Linux
 
-License:        MIT
+License:        GPL-3.0-only
 URL:            https://github.com/elegos/Linux-Arctis-Manager
 Source0:        %{name}-%{version}.tar.gz
 
@@ -235,5 +235,5 @@ fi
   leading report_id field, and the sync-read reply matcher couldn't tell
   a real reply from an unsolicited notification sharing the same report ID
 
-* Tue Aug 25 2026 Giacomo Furlan <g.furlan@accenture.com> - 3.0.0~alpha1-1
+* Tue Aug 25 2026 Giacomo Furlan <git@giacomofurlan.name> - 3.0.0~alpha1-1
 - Initial v3 package: Rust daemon + Python Qt6 GUI, lam-cli removed

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Package metadata declares the GPL-3.0-only licence of the project instead of MIT.
 - The packages now install the SWH LADSPA plugins the software equalizer needs.
 - The noise cancelling install hints no longer name a package that does not exist on Debian and Ubuntu, nor point Arch users to the AUR.
 - Arctis 7 (2018 and 2019) is now detected, and its dongle is no longer flooded with retries until it drops off USB (#101).

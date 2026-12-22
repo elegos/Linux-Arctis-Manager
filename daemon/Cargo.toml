@@ -11,7 +11,7 @@ members = [
 version = "3.0.0"
 edition = "2021"
 license = "GPL-3.0-only"
-authors = ["Giacomo 'Mr. Wolf' Furlan <g.furlan@accenture.com>"]
+authors = ["Giacomo 'Mr. Wolf' Furlan <git@giacomofurlan.name>"]
 
 [profile.dev]
 # Backtraces keep file/line numbers, but no full DWARF: keeps target/debug small.

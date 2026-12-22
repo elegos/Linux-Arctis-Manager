@@ -10,7 +10,7 @@ pkgver=0        # overridden by arch.build.dockerfile from VERSION file
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
-license=('MIT')
+license=('GPL-3.0-only')
 makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse')
 
 # No source array — the Dockerfile has already placed the tree at /home/builder/source

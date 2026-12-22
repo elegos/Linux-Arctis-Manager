@@ -1,4 +1,4 @@
-# Maintainer: Giacomo Furlan <g.furlan@accenture.com>
+# Maintainer: Giacomo Furlan <git@giacomofurlan.name>
 pkgbase=linux-arctis-manager
 pkgname=(linux-arctis-manager linux-arctis-manager-lang linux-arctis-manager-plasma-widget linux-arctis-manager-gnome-extension)
 # Upstream version as tagged (v${_upstreamver}); Arch pkgver can't contain "-".
@@ -8,7 +8,7 @@ pkgver=${_upstreamver//-/}
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
-license=('MIT')
+license=('GPL-3.0-only')
 makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse')
 # sha256sums: scripts/bump_version.py resets it to SKIP; run its --update-checksum once the tag is pushed.
 source=("$pkgbase-$pkgver.tar.gz::https://github.com/elegos/Linux-Arctis-Manager/archive/refs/tags/v${_upstreamver}.tar.gz")
