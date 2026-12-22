@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Arctis 7 (2018 and 2019) is now detected, and its dongle is no longer flooded with retries until it drops off USB (#101).
+- The GUI no longer crashes on start when `QT_PLUGIN_PATH` points to the system Qt plugins (#103).
 
 ## [3.0.0-rc1]
 

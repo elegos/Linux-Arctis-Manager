@@ -540,6 +540,8 @@ write_gui_wrapper() {
     mkdir -p "$BINDIR"
     cat > "$BINDIR/lam-gui.new.$$" <<EOF
 #!/bin/sh
+# The venv ships its own Qt, which system plugins are not built for (#103).
+unset QT_PLUGIN_PATH
 exec "$LIBDIR/venv/bin/python3" \\
      -m linux_arctis_manager.scripts.gui "\$@"
 EOF
