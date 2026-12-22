@@ -355,10 +355,18 @@ impl DeviceSession {
                 // declares (report ID and, where the device echoes it, the
                 // command byte).
                 let mut stray_events = Vec::new();
-                for _ in 0..8u8 {
+                // Bounded by time, not by report count: a multi-message write
+                // (e.g. a DSP filter bank) leaves dozens of acks queued ahead
+                // of the reply.
+                let deadline = tokio::time::Instant::now() + Duration::from_millis(1000);
+                loop {
+                    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
                     let response = self
                         .transport
-                        .read_interrupt(Duration::from_millis(1000))
+                        .read_interrupt(remaining)
                         .await
                         .map_err(|e| match e {
                             ReadError::Io(io_e) => EngineError::Io(io_e),
@@ -399,7 +407,7 @@ impl DeviceSession {
                 }
                 Err(EngineError::Io(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
-                    "sync read: too many unexpected reports before response",
+                    "sync read: only unexpected reports before the deadline",
                 )))
             }
             Transport::HidFeature => {
@@ -615,6 +623,43 @@ lifecycle:
             session.device_init().await.unwrap_err(),
             EngineError::UnknownLifecycleCall(s) if s == "reticulate_splines"
         ));
+    }
+
+    #[tokio::test]
+    async fn sync_read_skips_any_number_of_stale_acks_before_the_response() {
+        let (engine_fd, peer_fd) = make_pair();
+        let session = DeviceSession::new(
+            cfg(r#"
+structs:
+  battery_status:
+    outgoing:
+      - {name: report_id, type: uint8, constant: 0x06}
+      - {name: command,   type: uint8, constant: 0x18}
+    incoming:
+      - {name: report_id, type: uint8, constant: 0x06}
+      - {name: command,   type: uint8, constant: 0x18}
+      - {name: battery,   type: uint8, range: [0, 100]}
+apis:
+  battery_status:
+    read: {transport: HID_IO, chunk_size: 8}
+sync_read:
+  - struct: battery_status
+    maps: [{emit: battery_changed, field: battery}]
+"#),
+            engine_fd,
+        )
+        .expect("from_fd");
+
+        // Acks for earlier writes, already queued ahead of the real reply.
+        let mut peer = HidTransport::from_fd(peer_fd).expect("from_fd");
+        for _ in 0..40 {
+            peer.write_interrupt(&[0x06, 0x28]).await.unwrap();
+        }
+        peer.write_interrupt(&[0x06, 0x18, 80]).await.unwrap();
+
+        let mut session = session;
+        let events = session.run_sync_read().await.unwrap();
+        assert_eq!(events.len(), 1);
     }
 
     #[tokio::test]

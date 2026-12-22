@@ -85,6 +85,11 @@ impl<'a> TransformEval<'a> {
                 self.case_int_to_str(name, input, default, values)
             }
             TransformDef::Linear { scale, offset } => self.linear(name, input, *scale, *offset),
+            TransformDef::RangeToPercent {
+                min,
+                max,
+                zero_is_full,
+            } => self.range_to_percent(name, input, *min, *max, *zero_is_full),
         }
     }
 
@@ -161,6 +166,33 @@ impl<'a> TransformEval<'a> {
             transform: name.to_string(),
             input: key as i64,
         })
+    }
+
+    fn range_to_percent(
+        &self,
+        name: &str,
+        input: &FieldValue,
+        min: u8,
+        max: u8,
+        zero_is_full: bool,
+    ) -> Result<TransformOutput, TransformError> {
+        let invalid = |detail: &str| TransformError::InvalidInput {
+            transform: name.to_string(),
+            detail: detail.to_string(),
+        };
+        let v = input
+            .as_u64()
+            .ok_or_else(|| invalid("integer FieldValue required"))?;
+        if max <= min {
+            return Err(invalid("max must be greater than min"));
+        }
+        let percent = if zero_is_full && v == 0 {
+            100
+        } else {
+            let (min, max) = (u64::from(min), u64::from(max));
+            (v.clamp(min, max) - min) * 100 / (max - min)
+        };
+        Ok(TransformOutput::Value(FieldValue::U8(percent as u8)))
     }
 
     fn linear(

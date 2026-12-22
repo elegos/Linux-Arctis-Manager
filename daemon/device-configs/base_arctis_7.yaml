@@ -7,6 +7,13 @@ transforms:
     type: case_int_to_str
     default: UNKNOWN
     values: {1: DISCONNECTED, 3: CONNECTED}
+  # ChatMix dial levels go from 191 (muted) to 255 (full), with 0 also
+  # meaning full (same reading as HeadsetControl's Arctis 7 support).
+  arctis_7_dial_to_percent:
+    type: range_to_percent
+    min: 191
+    max: 255
+    zero_is_full: true
 
 structs:
   # Shared by both hardware revisions this family covers (2018 original and
@@ -75,8 +82,8 @@ structs:
     incoming:
       - {name: report_id, type: uint8, constant: 0x06}
       - {name: command,   type: uint8, constant: 0x24}
-      - {name: game, type: uint8, range: [0, 100]}
-      - {name: chat, type: uint8, range: [0, 100]}
+      - {name: game, type: uint8}
+      - {name: chat, type: uint8}
 
   mic_status:
     outgoing:
@@ -177,6 +184,7 @@ sync_read:
     maps:
       - emit: chatmix_changed
         fields: [game, chat]
+        transform: arctis_7_dial_to_percent
         roles: [chatmix_game, chatmix_chat]
   - struct: mic_status
     maps:

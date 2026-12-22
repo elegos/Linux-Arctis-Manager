@@ -267,6 +267,19 @@ transforms:
     offset: -10.0
 ```
 
+### `range_to_percent`
+
+Rescales a raw `min..=max` level to a 0–100 integer, clamping values outside the range. With `zero_is_full: true`, a raw `0` reads as 100 (default `false`). Used for the Arctis 7 ChatMix dial.
+
+```yaml
+transforms:
+  arctis_7_dial_to_percent:
+    type: range_to_percent
+    min: 191
+    max: 255
+    zero_is_full: true
+```
+
 ### Builtin transforms
 
 Some transforms involve multi-field or bitwise operations that cannot be expressed declaratively. They are implemented in Rust and referenced by name.

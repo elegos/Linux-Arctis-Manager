@@ -280,6 +280,15 @@ pub fn general_settings_path() -> PathBuf {
 
 // ── Per-device task ───────────────────────────────────────────────────────────
 
+/// Shortest time between the start of two `device_init` attempts.
+const MIN_INIT_RETRY_INTERVAL: Duration = Duration::from_secs(3);
+
+/// How long to hold back the next `device_init` attempt, given the time since
+/// the previous one started.
+fn init_retry_delay(since_last_attempt: Duration) -> Duration {
+    MIN_INIT_RETRY_INTERVAL.saturating_sub(since_last_attempt)
+}
+
 /// Initialise and run the event loop for one device.  Registers the device in
 /// `app_state`, emits hotplug signals, and forwards `EmitEvent`s to the D-Bus
 /// state map.
@@ -410,6 +419,7 @@ async fn run_device(
         // arrives as soon as the headset powers on, triggering an immediate
         // device_init retry without a fixed polling interval.
         let init_events = 'init: loop {
+            let attempt = tokio::time::Instant::now();
             match session.device_init().await {
                 Ok(events) => {
                     info!("headset connected: {friendly_name}");
@@ -462,6 +472,9 @@ async fn run_device(
                         }
                         Err(_) => {} // 30-second timeout: try device_init again
                     }
+                    // The report that woke us can be a late reply to our own
+                    // init writes: never let those drive a tight retry loop.
+                    tokio::time::sleep(init_retry_delay(attempt.elapsed())).await;
                 }
                 Err(e) => {
                     info!("headset not ready on {path_str} ({e}), retrying");
@@ -1905,6 +1918,15 @@ mod tests {
         assert!(open_sync_transport(&cfg, 0xFFFF, Path::new("/nonexistent"))
             .await
             .is_none());
+    }
+
+    #[test]
+    fn init_retry_waits_out_the_rest_of_the_minimum_interval() {
+        assert_eq!(
+            init_retry_delay(Duration::from_millis(200)),
+            Duration::from_millis(2800)
+        );
+        assert_eq!(init_retry_delay(Duration::from_secs(30)), Duration::ZERO);
     }
 
     fn radio_event(status: &str) -> EmitEvent {
