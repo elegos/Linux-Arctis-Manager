@@ -20,7 +20,7 @@ def _fake_pyside(path: Path, version: str, modules=('QtCore', 'QtGui', 'QtWidget
 
 
 def _run(env: dict, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False)
 
 
 @pytest.mark.parametrize('version, expected', [('6.8.2.1', 'system'), ('6.12.1', 'system'), ('6.6.2', 'bundled')])
