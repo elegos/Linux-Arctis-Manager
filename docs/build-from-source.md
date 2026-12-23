@@ -85,6 +85,17 @@ import a suitable PySide6). The choice is printed during the build and recorded 
 > `sudo scripts/deb-pyside-build-deps.sh` first: it installs the distro's PySide6 when the archive
 > has it. Without it the package bundles PySide6.
 
+### The RNNoise plugin
+
+Noise cancellation needs the RNNoise LADSPA plugin. The Arch packages depend on
+`noise-suppression-for-voice`; the other packages and the release tarball build it from source
+(`scripts/build-rnnoise-ladspa.sh`, pinned by checksum) and install it in
+`<prefix>/lib/linux-arctis-manager/ladspa/`. The daemon prefers a system-wide plugin when there is
+one.
+
+The `Makefile` takes `RNNOISE=system`, `bundled` or `auto` (the default: build it when the system
+has none and `cmake` is available).
+
 ## Bare metal
 
 Fedora/Bazzite users: prefer the [COPR packages](install.md#fedora-copr). Building straight from

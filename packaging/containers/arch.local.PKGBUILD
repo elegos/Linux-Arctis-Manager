@@ -19,19 +19,19 @@ sha256sums=()
 
 build() {
     cd /home/builder/source
-    make build PREFIX=/usr
+    make build PREFIX=/usr RNNOISE=system
 }
 
 package_linux-arctis-manager() {
     pkgdesc="SteelSeries Arctis manager for Linux — native daemon and Qt6 GUI"
-    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse' 'swh-plugins'
+    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse' 'swh-plugins' 'noise-suppression-for-voice'
              'pyside6' 'qt6-svg' 'qt6-wayland')
     provides=('linux-arctis-manager')
     conflicts=('linux-arctis-manager-git')
     install=lam.install
 
     cd /home/builder/source
-    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system RNNOISE=system
 }
 
 package_linux-arctis-manager-lang() {

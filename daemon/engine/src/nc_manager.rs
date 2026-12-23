@@ -15,7 +15,7 @@ use serde_json::Value;
 use tokio::process::{Child, Command};
 use tracing::{debug, error, info, warn};
 
-use crate::ladspa_util::{find_plugin, plugin_available};
+use crate::ladspa_util::{bundled_plugin, find_plugin, plugin_available};
 use crate::nc_config::{
     CompressorConfig, GateConfig, NcConfig, COMP_CANDIDATES, GATE_CANDIDATES, RNNOISE_CONTROLS,
     RNNOISE_LABEL, RNNOISE_PLUGIN, RNNOISE_PLUGIN_ALT,
@@ -34,14 +34,18 @@ pub fn swh_available() -> bool {
     find_plugin(GATE_CANDIDATES).is_some() && find_plugin(COMP_CANDIDATES).is_some()
 }
 
-pub fn rnnoise_plugin() -> Option<&'static str> {
-    if plugin_available(RNNOISE_PLUGIN) {
-        Some(RNNOISE_PLUGIN)
-    } else if plugin_available(RNNOISE_PLUGIN_ALT) {
-        Some(RNNOISE_PLUGIN_ALT)
-    } else {
-        None
-    }
+/// The RNNoise plugin to load: the system's, by name, or else the one shipped
+/// with the application, by path.
+pub fn rnnoise_plugin() -> Option<String> {
+    [RNNOISE_PLUGIN, RNNOISE_PLUGIN_ALT]
+        .into_iter()
+        .find(|name| plugin_available(name))
+        .map(str::to_owned)
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            let path = bundled_plugin(&exe, RNNOISE_PLUGIN)?;
+            path.into_os_string().into_string().ok()
+        })
 }
 
 // ── Stage descriptor ──────────────────────────────────────────────────────────
@@ -196,7 +200,12 @@ pub(crate) fn generate_conf(config: &NcConfig, stages: &[Stage]) -> String {
             let plugin_line = match &s.stage_type {
                 StageType::Builtin => String::new(),
                 StageType::Ladspa { plugin } => {
-                    format!("                        plugin = {plugin}\n")
+                    // A bundled plugin is given by path, which may contain spaces.
+                    if plugin.contains('/') {
+                        format!("                        plugin = \"{plugin}\"\n")
+                    } else {
+                        format!("                        plugin = {plugin}\n")
+                    }
                 }
             };
             let controls = if s.controls.is_empty() {
@@ -356,7 +365,7 @@ pub async fn apply_nc(config: &NcConfig, runtime: &mut NcRuntime) -> Option<&'st
         }
     };
 
-    let stages = collect_stages(config, rnnoise);
+    let stages = collect_stages(config, &rnnoise);
     let stage_names: Vec<String> = stages.iter().map(|s| s.name.clone()).collect();
 
     // Try live update first (graph topology unchanged, only controls differ).
@@ -593,6 +602,14 @@ mod tests {
         let conf = generate_conf(&cfg, &stages);
         assert!(conf.contains(RNNOISE_PLUGIN));
         assert!(conf.contains(RNNOISE_LABEL));
+    }
+
+    #[test]
+    fn conf_quotes_a_bundled_plugin_path() {
+        let cfg = minimal_config();
+        let path = "/home/a user/.local/lib/linux-arctis-manager/ladspa/librnnoise_ladspa.so";
+        let conf = generate_conf(&cfg, &collect_stages(&cfg, path));
+        assert!(conf.contains(&format!("plugin = \"{path}\"")), "{conf}");
     }
 
     #[test]

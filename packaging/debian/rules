@@ -1,5 +1,7 @@
 #!/usr/bin/make -f
 export DH_VERBOSE = 1
+# Neither Debian nor Ubuntu packages the RNNoise LADSPA plugin.
+export RNNOISE := bundled
 # rustup installs here; needs to be visible to every recipe below, not just
 # the one that runs it.
 export PATH := $(HOME)/.cargo/bin:$(PATH)

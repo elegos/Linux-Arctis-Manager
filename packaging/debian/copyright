@@ -7,6 +7,12 @@ Files: *
 Copyright: 2024-2026 Giacomo Furlan
 License: GPL-3.0-only
 
+Files: usr/lib/linux-arctis-manager/ladspa/librnnoise_ladspa.so
+Copyright: noise-suppression-for-voice authors, Xiph.Org Foundation and others
+License: GPL-3.0-only and BSD-3-Clause
+Comment: built from https://github.com/werman/noise-suppression-for-voice; its
+ licence texts are installed next to the library.
+
 License: GPL-3.0-only
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License version 3 as published by the Free

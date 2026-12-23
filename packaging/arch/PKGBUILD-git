@@ -18,19 +18,19 @@ pkgver() {
 
 build() {
     cd "$pkgbase"
-    make build PREFIX=/usr
+    make build PREFIX=/usr RNNOISE=system
 }
 
 package_linux-arctis-manager-git() {
     pkgdesc="SteelSeries Arctis manager for Linux — git build from main"
-    depends=('python' 'libcap' 'hicolor-icon-theme' 'swh-plugins'
+    depends=('python' 'libcap' 'hicolor-icon-theme' 'swh-plugins' 'noise-suppression-for-voice'
              'pyside6' 'qt6-svg' 'qt6-wayland')
     provides=('linux-arctis-manager')
     conflicts=('linux-arctis-manager')
     install=lam.install
 
     cd "$pkgbase"
-    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system RNNOISE=system
 }
 
 package_linux-arctis-manager-lang-git() {

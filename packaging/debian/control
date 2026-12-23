@@ -5,6 +5,8 @@ Maintainer: Giacomo Furlan <git@giacomofurlan.name>
 Build-Depends: debhelper-compat (= 13),
                curl,
                mold,
+               cmake,
+               g++,
                pkg-config,
                libudev-dev,
                libssl-dev,

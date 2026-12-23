@@ -130,9 +130,16 @@ GUI_WRAPPER_OUT := packaging/scripts/lam-gui
 # recorded in $(VENVDIR)/pyside-source.
 PYSIDE ?= auto
 
+# The RNNoise LADSPA plugin (noise cancellation): "system" leaves it to the
+# distro's package, "bundled" builds it (cmake, C++) and installs it under
+# $(LIBDIR)/linux-arctis-manager/ladspa, "auto" builds it only when the system
+# has none and cmake is available.
+RNNOISE ?= auto
+RNNOISE_BUILD := packaging/build/rnnoise
+
 DEVICE_YAMLS := $(wildcard daemon/device-configs/*.yaml)
 
-.PHONY: build build-python sync-version generate-services generate-gui-wrapper generate-plasmoid-lang \
+.PHONY: build build-rnnoise build-python sync-version generate-services generate-gui-wrapper generate-plasmoid-lang \
         install install-core install-lang install-plasmoid install-gnome-extension install-python uninstall enable disable \
         container-build-rpm container-build-debian-deb container-build-ubuntu-deb container-build-pkg container-build-all \
         container-refresh-arch container-refresh-all \
@@ -185,8 +192,23 @@ MOLD_USABLE := $(shell echo 'int main(void){return 0;}' | $(or $(CC),cc) -x c - 
 ifeq ($(MOLD_USABLE),yes)
 build: export RUSTFLAGS := $(RUSTFLAGS) -C link-arg=-fuse-ld=mold
 endif
-build:
+build: build-rnnoise
 	LAM_DATADIR=$(LAM_DATADIR) $(CARGO) build --release --manifest-path $(MANIFEST)
+
+build-rnnoise:
+	mode=$(RNNOISE); \
+	if [ $$mode = auto ]; then \
+		mode=system; \
+		if ! ls /usr/lib*/ladspa/*rnnoise_ladspa.so /usr/local/lib*/ladspa/*rnnoise_ladspa.so 2>/dev/null | grep -q .; then \
+			if command -v cmake >/dev/null; then mode=bundled; \
+			else echo "warning: no RNNoise plugin and no cmake to build it: noise cancellation will be unavailable"; fi; \
+		fi; \
+	fi; \
+	case $$mode in \
+		bundled) [ -f $(RNNOISE_BUILD)/librnnoise_ladspa.so ] || scripts/build-rnnoise-ladspa.sh $(RNNOISE_BUILD) ;; \
+		system) rm -rf $(RNNOISE_BUILD) ;; \
+		*) echo "unknown RNNOISE=$$mode" >&2; exit 2 ;; \
+	esac
 
 build-python:
 	$(UV) sync --frozen --no-dev
@@ -341,6 +363,11 @@ install-core: build generate-services $(if $(SKIP_PYTHON),,install-python)
 	install -Dm755 $(DAEMON_BIN) $(DESTDIR)$(BINDIR)/lam-daemon
 	# Privileged helper
 	install -Dm755 $(HELPER_BIN) $(DESTDIR)$(LIBEXECDIR)/lam-hidraw-helper
+	# RNNoise plugin, when this build ships its own
+	if [ -d $(RNNOISE_BUILD) ]; then \
+		install -Dm755 $(RNNOISE_BUILD)/librnnoise_ladspa.so -t $(DESTDIR)$(LIBDIR)/linux-arctis-manager/ladspa/ && \
+		install -m644 $(RNNOISE_BUILD)/LICENSE.* $(RNNOISE_BUILD)/COPYING.* $(DESTDIR)$(LIBDIR)/linux-arctis-manager/ladspa/; \
+	fi
 	# Device config YAML files
 	install -dm755 $(DESTDIR)$(DEVICE_CONFIGS_DIR)
 	install -Dm644 $(DEVICE_YAMLS) -t $(DESTDIR)$(DEVICE_CONFIGS_DIR)/

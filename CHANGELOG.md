@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Noise cancellation works out of the box: the RNNoise plugin is installed as a dependency on Arch, and ships with LAM on Fedora, Debian, Ubuntu, Linux Mint and the user-level installer.
 - The packages use the distro's own PySide6 where there is one (all but Debian Bookworm), so the GUI follows the system's Qt theme and style and the download is smaller.
 
 ### Fixed

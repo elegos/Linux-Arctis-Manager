@@ -16,12 +16,12 @@ sha256sums=('7de2967522911a39c2d8a3c116ae067041ac14e71bb606ac0bf891eb09f675f9')
 
 build() {
     cd "Linux-Arctis-Manager-${_upstreamver}"
-    make build PREFIX=/usr
+    make build PREFIX=/usr RNNOISE=system
 }
 
 package_linux-arctis-manager() {
     pkgdesc="SteelSeries Arctis manager for Linux — replaces SteelSeries GG with a native daemon and Qt6 GUI"
-    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'hicolor-icon-theme' 'libpulse' 'swh-plugins'
+    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'hicolor-icon-theme' 'libpulse' 'swh-plugins' 'noise-suppression-for-voice'
              'pyside6' 'qt6-svg' 'qt6-wayland')
     # python-pytorch: only for the AI voice changer's one-shot .pth -> ONNX
     # conversion tool (E10-S6a/S7); optdepends is informational only on Arch
@@ -34,7 +34,7 @@ package_linux-arctis-manager() {
     install=lam.install
 
     cd "Linux-Arctis-Manager-${_upstreamver}"
-    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system RNNOISE=system
 }
 
 package_linux-arctis-manager-lang() {

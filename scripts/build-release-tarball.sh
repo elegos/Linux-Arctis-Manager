@@ -21,7 +21,9 @@
 #                             (the installer builds the venv on the target: a
 #                             venv bakes absolute paths, so it can't be moved)
 #
-# Needs: cargo, make, uv, python3, glib-compile-schemas, objdump, curl, tar.
+#   ladspa/                   RNNoise LADSPA plugin, for systems without one
+#
+# Needs: cmake, a C++ compiler, cargo, make, uv, python3, glib-compile-schemas, objdump, curl, tar.
 set -euo pipefail
 
 TARGET=generic
@@ -58,8 +60,10 @@ PKG=$WORK/$NAME
 mkdir -p "$STAGE" "$PKG"
 
 echo "==> Building and staging (make install SKIP_PYTHON=1 PREFIX=/usr)"
-make install SKIP_PYTHON=1 DESTDIR="$STAGE" PREFIX=/usr
+make install SKIP_PYTHON=1 RNNOISE=bundled DESTDIR="$STAGE" PREFIX=/usr
 cp -a "$STAGE/usr/." "$PKG/"
+# install.sh places the bundled LADSPA plugin under its own library dir.
+cp -a "$STAGE/usr/lib/linux-arctis-manager/ladspa" "$PKG/ladspa"
 
 # Generated units hardcode /usr paths; ship the templates instead and let the
 # installer fill in the real prefix.

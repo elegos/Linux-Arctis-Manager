@@ -403,6 +403,9 @@ preflight() {
     report_openssl
 
     if have ldd; then
+        for lib in $(ldd "$SRC/ladspa/librnnoise_ladspa.so" 2>/dev/null | sed -n 's/^[[:space:]]*\(.*\) => not found.*/\1/p'); do
+            warn "noise cancellation needs a missing library: $lib"
+        done
         for bin in "$SRC/bin/lam-daemon" "$SRC/libexec/lam-hidraw-helper"; do
             for lib in $(ldd "$bin" 2>&1 | sed -n 's/^[[:space:]]*\(.*\) => not found.*/\1/p'); do
                 h=$(pkg_hint "$lib")
@@ -568,6 +571,8 @@ install_files() {
     install_file 755 "$SRC/bin/lam-daemon" "$BINDIR/lam-daemon"
     install_file 755 "$SRC/libexec/lam-hidraw-helper" "$HELPER"
     replace_dir "$SRC/share/linux-arctis-manager" "$LAMDATA"
+    # Used by the daemon when the system has no RNNoise plugin of its own.
+    [ ! -d "$SRC/ladspa" ] || replace_dir "$SRC/ladspa" "$LIBDIR/ladspa"
     replace_dir "$SRC/share/plasma/plasmoids/name.giacomofurlan.arctismanager" "$DATADIR/plasma/plasmoids/name.giacomofurlan.arctismanager"
     replace_dir "$SRC/share/gnome-shell/extensions/arctis-manager@giacomofurlan.name" "$DATADIR/gnome-shell/extensions/arctis-manager@giacomofurlan.name"
     replace_dir "$SRC/share/wireplumber/scripts/lam" "$DATADIR/wireplumber/scripts/lam"
@@ -696,7 +701,7 @@ do_install() {
         step "Stopping the running services"
         systemctl --user stop lam-daemon.service lam-hidraw-helper.service || true
     fi
-    rollback_stash "$BINDIR/lam-daemon"; rollback_stash "$HELPER"; rollback_stash "$BINDIR/lam-gui"
+    rollback_stash "$BINDIR/lam-daemon"; rollback_stash "$HELPER"; rollback_stash "$BINDIR/lam-gui"; rollback_stash "$LIBDIR/ladspa"
 
     # errexit is ignored inside a subshell used as an `if` condition, so
     # capture the status explicitly.

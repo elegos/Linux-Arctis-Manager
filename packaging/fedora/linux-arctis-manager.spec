@@ -3,7 +3,8 @@ Version:        3.0.0~rc1
 Release:        1%{?dist}
 Summary:        SteelSeries Arctis manager for Linux
 
-License:        GPL-3.0-only
+# BSD-3-Clause: the rnnoise library inside the bundled LADSPA plugin.
+License:        GPL-3.0-only AND BSD-3-Clause
 URL:            https://github.com/elegos/Linux-Arctis-Manager
 Source0:        %{name}-%{version}.tar.gz
 
@@ -39,6 +40,12 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  mold
+# The RNNoise LADSPA plugin is not packaged by Fedora: built and shipped here.
+BuildRequires:  cmake
+BuildRequires:  gcc-c++
+# Not pulled in by gcc-c++ on every release, and the plugin links with it.
+BuildRequires:  libatomic
+BuildRequires:  curl
 
 # The GUI runs on the distro's PySide6 (every supported Fedora ships one), so
 # the venv only carries the other Python dependencies.
@@ -139,13 +146,13 @@ GNOME Shell 45+ (ES-module extensions) only.
 %autosetup -n %{name}-%{version}
 
 %build
-make build PREFIX=/usr PYSIDE=system
+make build PREFIX=/usr PYSIDE=system RNNOISE=bundled
 
 %install
 # LIBDIR: the Makefile defaults to $(PREFIX)/lib (correct for Arch/Debian,
 # which don't split lib/lib64); Fedora's own convention is %{_libdir}
 # (/usr/lib64 on x86_64), which %files below actually references.
-make install DESTDIR=%{buildroot} PREFIX=/usr LIBDIR=%{_libdir} PYSIDE=system
+make install DESTDIR=%{buildroot} PREFIX=/usr LIBDIR=%{_libdir} PYSIDE=system RNNOISE=bundled
 
 %post
 # setcap cannot be applied during %%install (buildroot is not the live fs).
