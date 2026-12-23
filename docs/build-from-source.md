@@ -25,7 +25,7 @@ family and drops it, with the `-lang`, `-plasma-widget` and `-gnome-extension` s
 | Target | Builds | Base image (override with `BASE_IMAGE=`) |
 |---|---|---|
 | `make container-build-debian-deb` | `.deb` | `debian:stable-slim` |
-| `make container-build-ubuntu-deb` | `.deb` | `ubuntu:24.04` |
+| `make container-build-ubuntu-deb` | `.deb` | `ubuntu:26.04` |
 | `make container-build-rpm` | `.rpm` | `fedora:latest` |
 | `make container-build-pkg` | `.pkg.tar.zst` | `archlinux:latest` |
 | `make container-build-all` | all of the above | |
@@ -69,6 +69,21 @@ and enable the services as described in [Installing](install.md).
 The `.deb` and `.rpm` builds mirror the CI jobs, so what you get is what a release ships. Their
 images are not cached between runs, so every run re-installs the build dependencies; only Arch keeps a
 cached base image (`make container-refresh-arch` to refresh it).
+
+### Where PySide6 comes from
+
+The packages use the distro's own PySide6 (6.8 or newer), so the GUI follows the system's Qt theme
+and style. Debian Bookworm is the exception: it has no PySide6, so its `.deb` carries the one from
+PyPI inside the application's virtual environment.
+
+The `Makefile` takes `PYSIDE=system`, `bundled` or `auto` (the default: `system` when `PYTHON3` can
+import a suitable PySide6). The choice is printed during the build and recorded in
+`<venv>/pyside-source`.
+
+> [!NOTE]
+> Building a `.deb` by hand with `dpkg-buildpackage`, run
+> `sudo scripts/deb-pyside-build-deps.sh` first: it installs the distro's PySide6 when the archive
+> has it. Without it the package bundles PySide6.
 
 ## Bare metal
 

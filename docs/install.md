@@ -167,6 +167,11 @@ get resolved:
 sudo apt install ./linux-arctis-manager_<version>+<distro>-1_amd64.deb
 ```
 
+> [!NOTE]
+> The `.deb` uses your distro's PySide6, installed by `apt` as a dependency. Ubuntu and Linux Mint
+> ship it in the `universe` repository. On Debian Bookworm, which has no PySide6, the package brings
+> its own.
+
 Optionally add `linux-arctis-manager-lang`, `linux-arctis-manager-plasma-widget` and
 `linux-arctis-manager-gnome-extension` the same way. The `postinst` applies the required capability
 to `lam-hidraw-helper`; then enable the services:

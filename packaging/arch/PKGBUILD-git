@@ -6,7 +6,7 @@ pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
 license=('GPL-3.0-only')
-makedepends=('rust' 'cargo' 'mold' 'uv' 'python' 'git' 'glib2')
+makedepends=('rust' 'cargo' 'mold' 'uv' 'python' 'git' 'glib2' 'pyside6' 'qt6-svg')
 source=("$pkgbase::git+https://github.com/elegos/Linux-Arctis-Manager.git#branch=main")
 sha256sums=('SKIP')
 
@@ -23,13 +23,14 @@ build() {
 
 package_linux-arctis-manager-git() {
     pkgdesc="SteelSeries Arctis manager for Linux — git build from main"
-    depends=('python' 'libcap' 'hicolor-icon-theme' 'swh-plugins')
+    depends=('python' 'libcap' 'hicolor-icon-theme' 'swh-plugins'
+             'pyside6' 'qt6-svg' 'qt6-wayland')
     provides=('linux-arctis-manager')
     conflicts=('linux-arctis-manager')
     install=lam.install
 
     cd "$pkgbase"
-    make install-core PREFIX=/usr DESTDIR="$pkgdir"
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
 }
 
 package_linux-arctis-manager-lang-git() {

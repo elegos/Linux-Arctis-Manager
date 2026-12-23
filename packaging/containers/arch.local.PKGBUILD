@@ -11,7 +11,7 @@ pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
 license=('GPL-3.0-only')
-makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse')
+makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse' 'pyside6' 'qt6-svg')
 
 # No source array — the Dockerfile has already placed the tree at /home/builder/source
 source=()
@@ -24,13 +24,14 @@ build() {
 
 package_linux-arctis-manager() {
     pkgdesc="SteelSeries Arctis manager for Linux — native daemon and Qt6 GUI"
-    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse' 'swh-plugins')
+    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'libpulse' 'swh-plugins'
+             'pyside6' 'qt6-svg' 'qt6-wayland')
     provides=('linux-arctis-manager')
     conflicts=('linux-arctis-manager-git')
     install=lam.install
 
     cd /home/builder/source
-    make install-core PREFIX=/usr DESTDIR="$pkgdir"
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
 }
 
 package_linux-arctis-manager-lang() {

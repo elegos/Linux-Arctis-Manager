@@ -26,6 +26,17 @@ override_dh_auto_install:
 	# package's own directory per those files.
 	make install DESTDIR=$(CURDIR)/debian/tmp PREFIX=/usr
 
+# PYSIDE (system, bundled or auto) comes from the environment, see
+# scripts/deb-pyside-build-deps.sh. Depend on what the venv was built against.
+override_dh_gencontrol:
+	if [ "$$(cat debian/tmp/usr/lib/linux-arctis-manager/venv/pyside-source)" = system ]; then \
+		for module in qtcore qtgui qtwidgets qtsvg; do \
+			printf 'python3-pyside6.%s (>= 6.8), ' $$module; \
+		done | sed 's/^/lam:PySide=/; s/, $$/\n/' >> debian/linux-arctis-manager.substvars; \
+		echo 'lam:PySideRecommends=qt6-wayland' >> debian/linux-arctis-manager.substvars; \
+	fi
+	dh_gencontrol
+
 override_dh_shlibdeps:
 	# The venv bundles its own private Qt6/ffmpeg/icu .so files (PySide6's
 	# wheel vendors them) — they're not public shared libraries this

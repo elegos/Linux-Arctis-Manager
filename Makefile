@@ -124,6 +124,12 @@ SERVICE_DAEMON_OUT := packaging/systemd/user/lam-daemon.service
 GUI_WRAPPER_IN  := packaging/scripts/lam-gui.in
 GUI_WRAPPER_OUT := packaging/scripts/lam-gui
 
+# Where the GUI takes PySide6 from: "system" (the distro's package, seen by the
+# venv), "bundled" (pip installs it into the venv) or "auto" (system when
+# $(PYTHON3) can use it). Package recipes pass it explicitly. The choice is
+# recorded in $(VENVDIR)/pyside-source.
+PYSIDE ?= auto
+
 DEVICE_YAMLS := $(wildcard daemon/device-configs/*.yaml)
 
 .PHONY: build build-python sync-version generate-services generate-gui-wrapper generate-plasmoid-lang \
@@ -161,7 +167,7 @@ help:
 	@echo "Container build targets (Docker/Podman):"
 	@echo "  container-build-rpm    Build RPM on Fedora (BASE_IMAGE=fedora:latest) → dist/"
 	@echo "  container-build-debian-deb  Build .deb on Debian (BASE_IMAGE=debian:stable-slim) → dist/"
-	@echo "  container-build-ubuntu-deb  Build .deb on Ubuntu (BASE_IMAGE=ubuntu:24.04) → dist/"
+	@echo "  container-build-ubuntu-deb  Build .deb on Ubuntu (BASE_IMAGE=ubuntu:26.04) → dist/"
 	@echo "  container-build-pkg    Build .pkg.tar.zst inside Arch container → dist/"
 	@echo "  container-build-all    Build all three package formats"
 	@echo "  desktop-test           Screenshot tests on desktop environments (DE=, XEPHYR=1) → dist/desktop-tests/"
@@ -266,7 +272,22 @@ install-python: generate-gui-wrapper sync-version
 	rm -f $(DESTDIR)$(VENVDIR)/bin/activate*
 	sed -i '/^command = /d' $(DESTDIR)$(VENVDIR)/pyvenv.cfg
 	$(DESTDIR)$(VENVDIR)/bin/pip install --disable-pip-version-check -q --upgrade pip
-	$(DESTDIR)$(VENVDIR)/bin/pip install --disable-pip-version-check -q .
+	# In system mode the venv stays isolated while pip runs, so that nothing the
+	# build machine happens to have installed counts as a satisfied dependency;
+	# it is opened to the system packages only afterwards.
+	mode=$$($(PYTHON3) -I scripts/pyside_source.py $(PYSIDE)) || exit 1; \
+	echo "PySide6 source: $$mode"; \
+	echo "$$mode" > $(DESTDIR)$(VENVDIR)/pyside-source; \
+	pip="$(DESTDIR)$(VENVDIR)/bin/pip install --disable-pip-version-check -q"; \
+	if [ "$$mode" = system ]; then \
+		$(PYTHON3) -I scripts/pyside_source.py requirements pyproject.toml > $(DESTDIR)$(VENVDIR)/requirements.txt && \
+		$$pip -r $(DESTDIR)$(VENVDIR)/requirements.txt && \
+		$$pip --no-deps . && \
+		rm $(DESTDIR)$(VENVDIR)/requirements.txt && \
+		sed -i 's/^include-system-site-packages = .*/include-system-site-packages = true/' $(DESTDIR)$(VENVDIR)/pyvenv.cfg; \
+	else \
+		$$pip .; \
+	fi
 ifdef DESTDIR
 	# Whole-file, not just the shebang line: a long enough buildroot path
 	# pushes pip's generated console-script shebang past the kernel's ~127
@@ -276,6 +297,10 @@ ifdef DESTDIR
 		-exec sed -i "s|$(DESTDIR)||g" {} \;
 endif
 	install -Dm755 $(GUI_WRAPPER_OUT) $(DESTDIR)$(BINDIR)/lam-gui
+	# The system PySide6 runs on the system Qt: its plugins are the right ones.
+	if [ "$$(cat $(DESTDIR)$(VENVDIR)/pyside-source)" = system ]; then \
+		sed -i '/#103/d; /^unset QT_PLUGIN_PATH$$/d' $(DESTDIR)$(BINDIR)/lam-gui; \
+	fi
 
 # ── Install ────────────────────────────────────────────────────────────────────
 # Split into granular targets so packaging recipes that ship each of these
@@ -435,7 +460,7 @@ container-build-rpm: | $(DIST_DIR)
 #   make container-build-ubuntu-deb BASE_IMAGE=ubuntu:26.04
 # or CURRENT_VERSION=1 to match this machine's own release.
 container-build-debian-deb: BASE_IMAGE ?= $(if $(CURRENT_VERSION),$(call host_image,debian,debian:$(HOST_VERSION_ID)-slim),debian:stable-slim)
-container-build-ubuntu-deb: BASE_IMAGE ?= $(if $(CURRENT_VERSION),$(call host_image,ubuntu,ubuntu:$(HOST_VERSION_ID)),ubuntu:24.04)
+container-build-ubuntu-deb: BASE_IMAGE ?= $(if $(CURRENT_VERSION),$(call host_image,ubuntu,ubuntu:$(HOST_VERSION_ID)),ubuntu:26.04)
 container-build-debian-deb container-build-ubuntu-deb: | $(DIST_DIR)
 	$(CONTAINER_ENGINE) build \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) \

@@ -9,7 +9,7 @@ pkgrel=1
 arch=('x86_64')
 url="https://github.com/elegos/Linux-Arctis-Manager"
 license=('GPL-3.0-only')
-makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse')
+makedepends=('rust' 'cargo' 'mold' 'python' 'glib2' 'libpulse' 'pyside6' 'qt6-svg')
 # sha256sums: scripts/bump_version.py resets it to SKIP; run its --update-checksum once the tag is pushed.
 source=("$pkgbase-$pkgver.tar.gz::https://github.com/elegos/Linux-Arctis-Manager/archive/refs/tags/v${_upstreamver}.tar.gz")
 sha256sums=('7de2967522911a39c2d8a3c116ae067041ac14e71bb606ac0bf891eb09f675f9')
@@ -21,7 +21,8 @@ build() {
 
 package_linux-arctis-manager() {
     pkgdesc="SteelSeries Arctis manager for Linux — replaces SteelSeries GG with a native daemon and Qt6 GUI"
-    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'hicolor-icon-theme' 'libpulse' 'swh-plugins')
+    depends=('python' 'libcap' 'openssl' 'systemd-libs' 'hicolor-icon-theme' 'libpulse' 'swh-plugins'
+             'pyside6' 'qt6-svg' 'qt6-wayland')
     # python-pytorch: only for the AI voice changer's one-shot .pth -> ONNX
     # conversion tool (E10-S6a/S7); optdepends is informational only on Arch
     # (pacman never auto-installs it), so runtime detection with a
@@ -33,7 +34,7 @@ package_linux-arctis-manager() {
     install=lam.install
 
     cd "Linux-Arctis-Manager-${_upstreamver}"
-    make install-core PREFIX=/usr DESTDIR="$pkgdir"
+    make install-core PREFIX=/usr DESTDIR="$pkgdir" PYSIDE=system
 }
 
 package_linux-arctis-manager-lang() {

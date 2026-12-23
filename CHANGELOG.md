@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The packages use the distro's own PySide6 where there is one (all but Debian Bookworm), so the GUI follows the system's Qt theme and style and the download is smaller.
+
 ### Fixed
 
 - Package metadata declares the GPL-3.0-only licence of the project instead of MIT.
