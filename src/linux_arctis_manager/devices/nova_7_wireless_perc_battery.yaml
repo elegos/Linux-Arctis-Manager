@@ -3,7 +3,6 @@ device:
   vendor_id: 0x1038
   product_ids:
     - 0x22a1 # Arctis Nova 7
-    - 0x227e # Arctis Nova 7 Wireless Gen 2
     - 0x2258 # Arctis Nova 7x v2
     - 0x229e # Arctis Nova 7x v2
     - 0x22a9 # Arctis Nova 7 Diablo IV

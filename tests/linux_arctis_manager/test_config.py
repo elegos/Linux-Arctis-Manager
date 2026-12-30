@@ -344,3 +344,29 @@ def test_load_device_configurations_parses_packaged_device_yaml_files():
     assert len(configs) > 0
     assert any(c.name == 'SteelSeries Arctis Nova Pro Wireless' for c in configs)
     assert all(isinstance(c, DeviceConfiguration) for c in configs)
+
+
+def _config_for_pid(configs: list[DeviceConfiguration], pid: int) -> DeviceConfiguration:
+    matches = [c for c in configs if pid in c.product_ids]
+    assert len(matches) == 1, f'expected exactly one config for 0x{pid:04x}, got {len(matches)}'
+    return matches[0]
+
+
+def test_nova_7_gen2_battery_uses_direct_percentage_scale():
+    """Nova 7 Gen 2 (0x227e) reports 0–100 on the wire; other perc-battery SKUs use 0–128."""
+    configs = load_device_configurations()
+    gen2 = _config_for_pid(configs, 0x227E)
+    legacy = _config_for_pid(configs, 0x22A1)
+
+    gen2_battery = gen2.status_parse['headset_battery_charge']
+    legacy_battery = legacy.status_parse['headset_battery_charge']
+
+    assert gen2_battery.init_kwargs['perc_max'] == 100
+    assert legacy_battery.init_kwargs['perc_max'] == 128
+
+
+def test_nova_7_gen2_battery_raw_95_maps_to_95_percent():
+    """Regression for elegos/Linux-Arctis-Manager#105 (was 74% with perc_max 128)."""
+    configs = load_device_configurations()
+    gen2 = _config_for_pid(configs, 0x227E)
+    assert parsed_status({'headset_battery_charge': 95}, gen2) == {'headset_battery_charge': 95}

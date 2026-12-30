@@ -998,6 +998,37 @@ mod nova_yaml_tests {
     /// device response correctly through the actual loaded YAML (byte
     /// offsets, band stride, signed gain included), not just a synthetic
     /// struct built by hand in `codec.rs`'s own unit tests.
+    /// Nova 7 Gen 2 firmware sends battery as a direct 1–100 percentage (see
+    /// elegos/Linux-Arctis-Manager#105); the v3 daemon must not rescale it.
+    #[test]
+    fn nova7gen2_battery_field_is_direct_percentage() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("device-configs");
+        let nova = dir.join("nova_7_gen2.yaml");
+        if !nova.exists() {
+            return;
+        }
+        let cfg = load(&nova, &[dir.as_path()]).expect("nova_7_gen2.yaml must parse");
+        let StructDef::Bidir { incoming, .. } = &cfg.structs.as_ref().unwrap()["headset_status"]
+        else {
+            panic!("headset_status should be bidirectional");
+        };
+        let battery = incoming
+            .iter()
+            .find_map(|f| match f {
+                FieldOrRef::Field(fd) if fd.name == "battery_status" => Some(fd),
+                _ => None,
+            })
+            .expect("headset_status.battery_status");
+        assert_eq!(
+            battery.range.as_deref(),
+            Some([serde_yaml::Value::Number(1.into()), serde_yaml::Value::Number(100.into())]
+                .as_slice())
+        );
+    }
+
     #[test]
     fn nova7gen2_get_eq_preset_data_decodes_negative_gain() {
         use crate::api_executor::ApiExecutor;
