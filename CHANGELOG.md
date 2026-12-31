@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` is now a guided installer: it installs the Arch, Fedora (release package or COPR), Debian, Ubuntu and Linux Mint packages, falls back to the user-level install elsewhere, adds the Plasma widget or GNOME extension, removes a v2 install first, and can uninstall everything again.
+
 ### Changed
 
 - Noise cancellation works out of the box: the RNNoise plugin is installed as a dependency on Arch, and ships with LAM on Fedora, Debian, Ubuntu, Linux Mint and the user-level installer.
@@ -14,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The signed `SHA256SUMS` lists the `.deb` and `.rpm` packages under the names they are downloaded with, so checking them by hand no longer skips them.
 - Package metadata declares the GPL-3.0-only licence of the project instead of MIT.
 - The packages now install the SWH LADSPA plugins the software equalizer needs.
 - The noise cancelling install hints no longer name a package that does not exist on Debian and Ubuntu, nor point Arch users to the AUR.

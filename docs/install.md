@@ -23,6 +23,31 @@ flowchart TD
 > does not point at them. Wherever a method below says "latest", the pre-release notes tell you
 > what to use instead. Once the first stable release is out, the plain commands just work.
 
+## Guided installer
+
+```bash
+TAG=v3.0.0-rc1   # the newest tag on the releases page
+curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/elegos/Linux-Arctis-Manager/releases/download/$TAG/install.sh" | sh
+```
+
+It asks whether to install or uninstall, then:
+
+1. removes a v2 (or older) install if it finds one: pipx, pip or distro package, its service,
+   process, udev rule and desktop entries (settings are kept; v2 device definitions are renamed
+   to `devices.v2-backup`);
+2. asks for the stable or the unstable (pre-release) version;
+3. picks how to install:
+   - **Arch, Fedora, Debian, Ubuntu, Linux Mint:** the release packages, verified against the
+     signed checksums; on Fedora it offers to add the COPR repository instead;
+   - **derivatives, or a release without its own package:** asks whether to use the closest
+     package or to install into `~/.local`;
+   - **SteamOS, image-based systems and other distros:** installs into `~/.local`;
+4. adds the KDE Plasma widget or the GNOME Shell extension, and the translations;
+5. enables and (re)starts the services.
+
+Options go after `sh -s --`: `--method package|user` skips the choice of method, `--pre-release` or
+`--stable` the choice of version, `--yes` accepts every default, `--dry-run` changes nothing.
+
 ## User-level installer (SteamOS and any distro)
 
 Installs everything under `~/.local` (and `~/.config` for the systemd user units), from signed
@@ -30,34 +55,26 @@ prebuilt binaries. It also works on SteamOS, whose read-only root filesystem rul
 packages.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh -s -- --method user
 ```
 
 > [!IMPORTANT]
 > **Until the first stable release**, that URL returns *404*: `releases/latest` only ever points at
 > a non-pre-release, and every v3 release so far is a pre-release. Download the installer from a
-> specific tag instead (take the newest tag from the
-> [releases page](https://github.com/elegos/Linux-Arctis-Manager/releases)) **and** pass
-> `--pre-release`, otherwise the installer finds no stable release to install:
->
-> ```bash
-> TAG=v3.0.0-beta3   # the newest tag on the releases page
-> curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/elegos/Linux-Arctis-Manager/releases/download/$TAG/install.sh" | sh -s -- --pre-release
-> ```
->
-> The tag only decides which copy of `install.sh` you run; `--pre-release` decides which release it
-> installs (the newest one, pre-releases included).
+> specific tag instead, as shown in [Guided installer](#guided-installer), adding
+> `-s -- --method user`.
 
 Options (after `sh -s --`):
 
 | Option | Effect |
 |---|---|
-| *(none)* | Install, or upgrade if already installed |
-| `--pre-release` | Include pre-releases (required today, see above) |
+| *(none)* | Ask: install (or upgrade) or uninstall |
+| `--method user` / `package` | Skip the choice of install method |
+| `--pre-release` / `--stable` | Skip the choice of version |
 | `--version X.Y.Z` | Pin a specific version |
 | `--dry-run` | Only verify and check prerequisites, change nothing |
 | `--diagnose` | Print a report to paste into a bug report |
-| `uninstall` | Remove everything it installed (`--purge` also deletes your settings) |
+| `uninstall` | Remove the app, however it was installed (`--purge` also deletes your settings) |
 
 - The release checksums are signed (SSH signature) and verified before anything is run. Every
   security-relevant step is announced and waits for you to press Enter (or Ctrl+C to abort); the

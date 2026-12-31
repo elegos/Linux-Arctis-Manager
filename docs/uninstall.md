@@ -1,6 +1,10 @@
 # Uninstalling
 
-Use the method that matches how you installed.
+The guided installer removes the app however it was installed (packages, COPR repository,
+user-level install, v2 leftovers), and asks before deleting your settings. Run it as shown in
+[Installing](install.md#guided-installer) and pick *Uninstall*.
+
+To do it by hand, use the method that matches how you installed.
 
 ## User-level installer
 
