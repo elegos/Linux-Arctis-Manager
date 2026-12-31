@@ -18,16 +18,10 @@ flowchart TD
     aur -. "AUR still on v2?" .-> pkg["release .pkg.tar.zst"]
 ```
 
-> [!NOTE]
-> While every v3 release is still a pre-release (`v3.0.0-betaN`), GitHub's `releases/latest` alias
-> does not point at them. Wherever a method below says "latest", the pre-release notes tell you
-> what to use instead. Once the first stable release is out, the plain commands just work.
-
 ## Guided installer
 
 ```bash
-TAG=v3.0.0-rc1   # the newest tag on the releases page
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/elegos/Linux-Arctis-Manager/releases/download/$TAG/install.sh" | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh
 ```
 
 It asks whether to install or uninstall, then:
@@ -55,14 +49,8 @@ prebuilt binaries. It also works on SteamOS, whose read-only root filesystem rul
 packages.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh -s -- --method user
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh -s -- --method user
 ```
-
-> [!IMPORTANT]
-> **Until the first stable release**, that URL returns *404*: `releases/latest` only ever points at
-> a non-pre-release, and every v3 release so far is a pre-release. Download the installer from a
-> specific tag instead, as shown in [Guided installer](#guided-installer), adding
-> `-s -- --method user`.
 
 Options (after `sh -s --`):
 
@@ -106,7 +94,8 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 The `ssh-keygen` command must print `Good "lam-release" signature` with the fingerprint above. The
 installer itself is only protected by TLS (it is the root of this chain), so you can download
-`install.sh` from the release page and read it before running it.
+it and read it before running it. The command above takes the latest script from the `develop`
+branch; each release page also carries the copy that shipped with it, listed in `SHA256SUMS`.
 
 ## Arch Linux (AUR)
 

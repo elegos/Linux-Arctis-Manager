@@ -1,20 +1,18 @@
 name: Installer problem / OS not supported
-description: scripts/install.sh (the curl | sh user-level installer) failed, or your OS needs its own build.
+description: scripts/install.sh (the curl | sh guided installer) failed, or your OS needs its own build or package.
 title: "[installer] "
 labels: ["installer", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! The installer picks the **generic** build unless one specific to your OS exists.
+        Thanks for reporting! The installer uses your distro's packages where the release has them, and
+        otherwise installs into `~/.local`, with the **generic** build unless one specific to your OS exists.
         Most failures are a missing system library or a too-old glibc, and the installer prints exactly which.
 
         **Quickest way to give us everything:** run
-        `curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh -s -- --diagnose`
-        and paste its output below.
-
-        While every release is still a pre-release that URL returns 404; use a tag instead (newest one on the releases page):
-        `curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/download/<tag>/install.sh | sh -s -- --diagnose --pre-release`
+        `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh -s -- --diagnose --yes`
+        (it changes nothing) and paste its output below.
   - type: textarea
     id: diagnose
     attributes:
@@ -31,6 +29,8 @@ body:
         - Prerequisite check (missing library / glibc too old / missing command)
         - Signature or checksum verification
         - Downloading uv / Python / dependencies
+        - Installing the distro packages (apt / dnf / pacman / COPR)
+        - Removing an old v2 install
         - Privileged step (setcap)
         - Starting the services
         - Everything installed, but the app does not work
@@ -49,10 +49,11 @@ body:
   - type: dropdown
     id: target
     attributes:
-      label: Which build did it use?
+      label: What did it install?
       options:
         - Generic (default)
         - An OS-specific one
+        - Distro packages or COPR
         - I don't know
     validations:
       required: true
@@ -61,7 +62,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: Another copy (distro package, old v2 install) is not already installed, or the installer told me how to remove it.
+        - label: No other copy (e.g. built from source) is installed, or the installer told me how to remove it.
           required: true
         - label: I ran the installer as my normal user (not root).
           required: true

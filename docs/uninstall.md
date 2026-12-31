@@ -9,13 +9,10 @@ To do it by hand, use the method that matches how you installed.
 ## User-level installer
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh -s -- uninstall
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh -s -- uninstall
 ```
 
-`--purge` also deletes your settings. While every release is still a pre-release, `releases/latest`
-doesn't resolve: download `install.sh` from a tag instead, as shown in
-[Installing](install.md#user-level-installer-steamos-and-any-distro), or run the copy you already
-have with `sh install.sh uninstall`.
+`--purge` also deletes your settings.
 
 ## Arch Linux (AUR or release package)
 

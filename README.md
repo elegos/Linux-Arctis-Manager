@@ -84,8 +84,7 @@ packages (or installs into your home directory), removes a previous v2 and start
 It can also uninstall everything again.
 
 ```bash
-TAG=v3.0.0-rc1   # the newest tag on the releases page
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/elegos/Linux-Arctis-Manager/releases/download/$TAG/install.sh" | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh
 ```
 
 If you'd rather do it by hand, here is the short version for each distro. Details, signature

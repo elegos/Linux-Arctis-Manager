@@ -247,9 +247,12 @@ receipt_get() { [ -f "$RECEIPT" ] && sed -n "s/^$1=//p" "$RECEIPT" | head -n1 ||
 
 # ── conflict detection (distro packages / v2 / foreign units) ──────────────────
 pkg_owner() { # pkg_owner <path> -> package name or empty
-    if have dpkg;   then dpkg -S "$1" 2>/dev/null | head -n1 | sed 's/:.*//' && return 0; fi
-    if have rpm;    then LC_ALL=C rpm -qf --qf '%{NAME}\n' "$1" 2>/dev/null | grep -v 'not owned' | head -n1 && return 0; fi
-    if have pacman; then pacman -Qoq "$1" 2>/dev/null | head -n1 && return 0; fi
+    # By distro family: e.g. a Fedora system can have dpkg installed too.
+    case $OS_FAMILY in
+        debian) dpkg -S "$1" 2>/dev/null | head -n1 | sed 's/:.*//' ;;
+        rpm)    if o=$(LC_ALL=C rpm -qf --qf '%{NAME}\n' "$1" 2>/dev/null); then echo "$o" | head -n1; fi ;;
+        arch)   pacman -Qoq "$1" 2>/dev/null | head -n1 ;;
+    esac
     return 0
 }
 
@@ -597,14 +600,14 @@ installed_version() { # installed_version <package> -> version or empty
 }
 
 distro_v2_packages() {
-    for p in linux-arctis-manager linux-arctis-manager-git; do
-        v=$(installed_version "$p" || true)
-        [ -n "$v" ] || continue
-        case ${v#*:} in
-            [012].*) echo "$p" ;;
-            *) if [ -e /usr/lib/systemd/user/$V2_UNIT ]; then echo "$p"; fi ;;
-        esac
-    done
+    {
+        for p in linux-arctis-manager linux-arctis-manager-git; do
+            v=$(installed_version "$p" || true)
+            case ${v#*:} in [012].*) echo "$p" ;; esac
+        done
+        # Older packages go by other names: whoever ships the old service.
+        if [ -e /usr/lib/systemd/user/$V2_UNIT ]; then pkg_owner /usr/lib/systemd/user/$V2_UNIT; fi
+    } | sort -u
 }
 
 # PIDs of v2's processes: Python running the lam-daemon / lam-gui entry points
@@ -1251,7 +1254,8 @@ remove_entries() {
 }
 
 do_user_install() {
-    check_conflicts
+    # A report is wanted even (especially) with another copy installed.
+    [ "$DIAGNOSE" = 1 ] || check_conflicts
 
     old_ver=$(receipt_get version || true)
     resolve_release_or_local
