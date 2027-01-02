@@ -3235,6 +3235,49 @@ apis:
         );
     }
 
+    /// Arctis Nova 5, shipped config: a `36 01` readback (speed mode, as
+    /// reported by a real Nova 5, dongle firmware 0.1.22.0, headset 1.7)
+    /// must reach the settings as `wireless_mode = 1`, the key the GUI's
+    /// combo box looks up in `values_mapping`, not as a label under the
+    /// generic wire name `mode`.
+    #[test]
+    fn build_settings_json_nova_5_wireless_mode_follows_readback() {
+        use device_config::api_executor::ApiExecutor;
+        use device_config::sync_reader::SyncReader;
+
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+        // Synthetic report id 0x00 (unnumbered interface), then `36 01`.
+        let fields = ApiExecutor::new(&config)
+            .parse_response("wireless_mode_status", &[0x00, 0x36, 0x01])
+            .unwrap();
+        let reader = SyncReader::new(&config);
+        let entry = reader
+            .entries()
+            .iter()
+            .find(|e| e.struct_name == "wireless_mode_status")
+            .unwrap();
+        let events = reader.map_entry(entry, &fields).unwrap();
+        let mut state = status_field_state(config.clone(), &[]);
+        let status = &mut state.devices.values_mut().next().unwrap().status;
+        for ev in &events {
+            for (name, val) in &ev.fields {
+                status.insert(
+                    name.clone(),
+                    crate::state::event_value_to_json(val, None, None),
+                );
+            }
+        }
+
+        let json: JsonValue = serde_json::from_str(&build_settings_json(&state)).unwrap();
+        assert_eq!(json["device"]["wireless_mode"], 1);
+        assert_eq!(
+            json["settings_config"]["wireless_mode"]["values_mapping"]["1"],
+            "speed"
+        );
+        assert!(json["device"].get("mode").is_none());
+    }
+
     #[test]
     fn build_settings_json_exposes_write_only_settings_with_default_value() {
         // Only ANC has a status value; `transparent_level` is write-only so far.

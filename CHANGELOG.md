@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The noise cancelling install hints no longer name a package that does not exist on Debian and Ubuntu, nor point Arch users to the AUR.
 - Arctis 7 (2018 and 2019) is now detected, and its dongle is no longer flooded with retries until it drops off USB (#101).
 - The GUI no longer crashes on start when `QT_PLUGIN_PATH` points to the system Qt plugins (#103).
+- Arctis Nova 5 / 5X: the Wireless Mode setting shows the headset's actual mode (Speed or Range) instead of always Range. A Wireless Mode saved with an earlier version is not re-applied on reconnect; set it once more.
 
 ## [3.0.0-rc1]
 
