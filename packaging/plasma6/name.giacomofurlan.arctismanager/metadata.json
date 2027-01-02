@@ -12,7 +12,7 @@
         "EnabledByDefault": false,
         "Icon": "arctis-manager",
         "Id": "name.giacomofurlan.arctismanager",
-        "License": "MIT",
+        "License": "GPL-3.0-only",
         "Name": "Arctis Manager",
         "Version": "1.0"
     },

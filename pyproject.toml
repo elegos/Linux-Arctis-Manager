@@ -3,6 +3,7 @@ name = "linux-arctis-manager"
 version = "3.0.0-rc1"
 description = "A replacement for SteelSeries GG software, to manage your Arctis device on Linux!"
 readme = "README.md"
+license = "GPL-3.0-only"
 requires-python = ">=3.10"
 dependencies = [
     "dbus-next>=0.2.3",
@@ -10,7 +11,7 @@ dependencies = [
     "hid-tools>=0.12",
     "huggingface_hub>=0.23.0",
     "pulsectl>=24.12.0",
-    "pyside6>=6.10.1",
+    "pyside6>=6.8",
     "pyudev>=0.24.4",
     "pyusb>=1.3.1",
     "requests>=2.32.0",

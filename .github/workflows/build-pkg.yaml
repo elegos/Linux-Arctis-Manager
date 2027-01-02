@@ -142,11 +142,13 @@ jobs:
               # reporting a false failure even though everything installed.
               mk-build-deps --tool 'apt-get -y --no-install-recommends' debian/control
               apt-get -y --no-install-recommends install ./linux-arctis-manager-build-deps_*.deb
+              PYSIDE=$(scripts/deb-pyside-build-deps.sh)
+              echo "PySide6 source for ${{ matrix.distro }}: $PYSIDE"
 
               # Build as an unprivileged user; only the dep install needs root.
               useradd -m builder
               chown -R builder:builder /tmp/build
-              su builder -c 'dpkg-buildpackage -us -uc -b'
+              su builder -c "PYSIDE=$PYSIDE dpkg-buildpackage -us -uc -b"
               mkdir -p /out
               cp /tmp/build/*.deb /out/
               ;;

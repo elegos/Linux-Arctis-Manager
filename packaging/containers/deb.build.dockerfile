@@ -39,10 +39,11 @@ RUN set -e && \
     apt-get update && \
     mk-build-deps --tool 'apt-get -y --no-install-recommends' debian/control && \
     apt-get -y --no-install-recommends install ./linux-arctis-manager-build-deps_*.deb && \
+    scripts/deb-pyside-build-deps.sh > /tmp/build/pyside-source && \
     apt-get clean && \
     chown -R builder:builder /tmp/build
 
 USER builder
-RUN cd /tmp/build/linux-arctis-manager-* && dpkg-buildpackage -us -uc -b
+RUN cd /tmp/build/linux-arctis-manager-* && PYSIDE=$(cat ../pyside-source) dpkg-buildpackage -us -uc -b
 
 CMD ["sh", "-c", "cp -v /tmp/build/*.deb /out/ && echo '.deb written to /out'"]
