@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `install.sh` is now a guided installer: it installs the Arch, Fedora (release package or COPR), Debian, Ubuntu and Linux Mint packages, falls back to the user-level install elsewhere, adds the Plasma widget or GNOME extension, removes a v2 install first, and can uninstall everything again.
+- Arctis Nova 5 / 5X: the status page shows the dongle and headset firmware versions.
 
 ### Changed
 

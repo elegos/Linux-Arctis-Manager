@@ -77,11 +77,12 @@ pub enum FieldType {
     Int32,
     Float32,
     ByteArray,
-    /// Variable-length string. On decode it always consumes every remaining
-    /// byte in the response and trims trailing NUL padding (matches the
-    /// vendor spec's `varstring`, e.g. a free-text EQ preset name) — for
-    /// that reason a `varstring` field must be last in the layout of any
-    /// struct it's read from. On encode, when `size` is set it's a fixed
+    /// Variable-length string. On decode, without `size` it consumes every
+    /// remaining byte in the response (so it must then be the last field of
+    /// the layout it's read from); with `size` it reads exactly that many
+    /// bytes. Either way it stops at the first NUL (matches the vendor
+    /// spec's `varstring`, e.g. a free-text EQ preset name, or a fixed-width
+    /// ASCII firmware version). On encode, when `size` is set it's a fixed
     /// wire width instead of just a cap: writing a longer value is a
     /// `ConstraintViolation`, and a shorter one is zero-padded up to `size`
     /// — which lets a sized `varstring` sit anywhere in a *write* struct's

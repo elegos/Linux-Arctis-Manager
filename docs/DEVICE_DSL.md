@@ -98,6 +98,7 @@ When `outgoing:` and `incoming:` are both present the struct is bidirectional: t
 | `uint32` | 4 bytes | big-endian |
 | `float32` | 4 bytes | IEEE 754, used for EQ gain values |
 | `bytearray` | variable | raw bytes; requires `size:` |
+| `varstring` | variable | text, cut at the first NUL; without `size:` it takes the rest of the report (last field only), with `size:` exactly that many bytes (zero-padded on write) |
 
 ### Field constraints
 
