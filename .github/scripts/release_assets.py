@@ -51,7 +51,12 @@ def sums(root: Path) -> list[str]:
         # Release assets are addressed by filename, so two would collide.
         print(f"::error::duplicate release asset name(s): {', '.join(dupes)}", file=sys.stderr)
         raise SystemExit(1)
-    return [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in sorted(files, key=lambda p: p.name)]
+    # GitHub renames "~" (deb/rpm pre-release versions) to "." on upload: list the
+    # names people actually download.
+    return [
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name.replace('~', '.')}"
+        for p in sorted(files, key=lambda p: p.name)
+    ]
 
 
 def main(argv: list[str]) -> int:

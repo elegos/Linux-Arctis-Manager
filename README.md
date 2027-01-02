@@ -79,15 +79,23 @@ Cross-checked against SteelSeries' own device specs, not just the previous v2 li
 
 ## 📦 Install
 
-The short version for each distro. Details, signature verification and the other methods are in
-**[docs/install.md](docs/install.md)**.
+The guided installer is the easiest way: it recognises your distro and desktop, installs the right
+packages (or installs into your home directory), removes a previous v2 and starts the services.
+It can also uninstall everything again.
+
+```bash
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/elegos/Linux-Arctis-Manager/develop/scripts/install.sh | sh
+```
+
+If you'd rather do it by hand, here is the short version for each distro. Details, signature
+verification and the installer's options are in **[docs/install.md](docs/install.md)**.
 
 | Your system | Install |
 |---|---|
 | Arch Linux | `yay -S linux-arctis-manager` |
 | Fedora / Bazzite | `sudo dnf copr enable elegos/linux-arctis-manager-testing && sudo dnf install linux-arctis-manager` (the stable channel is empty until the first stable release) |
 | Debian / Ubuntu / Mint | download the `.deb` for your distro from the [releases page](https://github.com/elegos/Linux-Arctis-Manager/releases), then `sudo apt install ./<file>.deb` |
-| SteamOS, or anything else | the user-level installer below (no root, installs into `~/.local`) |
+| SteamOS, or anything else | the guided installer above (installs into `~/.local`) |
 
 The distro packages ship the services but don't start them; enable them once:
 
@@ -95,26 +103,6 @@ The distro packages ship the services but don't start them; enable them once:
 systemctl --user daemon-reload
 systemctl --user enable --now lam-hidraw-helper.service lam-daemon.service
 ```
-
-### User-level installer
-
-```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/elegos/Linux-Arctis-Manager/releases/latest/download/install.sh | sh
-```
-
-> [!IMPORTANT]
-> **Until the first stable release** that URL returns *404*: `releases/latest` ignores
-> pre-releases, and every v3 release so far is one. For now, run the installer from a tag (the
-> newest one on the [releases page](https://github.com/elegos/Linux-Arctis-Manager/releases)) and
-> add `--pre-release`:
->
-> ```bash
-> TAG=v3.0.0-beta3   # the newest tag on the releases page
-> curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/elegos/Linux-Arctis-Manager/releases/download/$TAG/install.sh" | sh -s -- --pre-release
-> ```
-
-Installing again upgrades; it starts the services itself. See
-[docs/install.md](docs/install.md#user-level-installer-steamos-and-any-distro) for the options.
 
 ### Build it yourself
 
@@ -150,11 +138,11 @@ Linux Arctis Manager is a community-driven project - the more hardware data and 
 Join us on:
 
 - [Discord](https://discord.gg/FXfvUXWXt4)
-- [Fluxer](https://fluxer.gg/beALFGJK)
+- [Fluxer](https://chat.giacomofurlan.name/invite/vGeBt9Jp)
 
 ### Missing a Device?
 
-If your headset isn't listed in the support table, we likely just need your hardware IDs to get started. Open **Diagnostics** (bottom of the sidebar): it shows what the app sees and, for a device it doesn't support yet, opens a pre-filled request. You can also [open a new-device request](https://github.com/elegos/Linux-Arctis-Manager/issues/new?template=new-device.yml) by hand, or ask on [Discord](https://discord.gg/FXfvUXWXt4) or [Fluxer](https://fluxer.gg/beALFGJK).
+If your headset isn't listed in the support table, we likely just need your hardware IDs to get started. Open **Diagnostics** (bottom of the sidebar): it shows what the app sees and, for a device it doesn't support yet, opens a pre-filled request. You can also [open a new-device request](https://github.com/elegos/Linux-Arctis-Manager/issues/new?template=new-device.yml) by hand, or ask on [Discord](https://discord.gg/FXfvUXWXt4) or [Fluxer](https://chat.giacomofurlan.name/invite/vGeBt9Jp).
 
 ---
 

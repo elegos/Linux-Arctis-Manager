@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` is now a guided installer: it installs the Arch, Fedora (release package or COPR), Debian, Ubuntu and Linux Mint packages, falls back to the user-level install elsewhere, adds the Plasma widget or GNOME extension, removes a v2 install first, and can uninstall everything again.
+
+### Changed
+
+- Noise cancellation works out of the box: the RNNoise plugin is installed as a dependency on Arch, and ships with LAM on Fedora, Debian, Ubuntu, Linux Mint and the user-level installer.
+- The packages use the distro's own PySide6 where there is one (all but Debian Bookworm), so the GUI follows the system's Qt theme and style and the download is smaller.
+
 ### Fixed
 
+- The signed `SHA256SUMS` lists the `.deb` and `.rpm` packages under the names they are downloaded with, so checking them by hand no longer skips them.
+- Package metadata declares the GPL-3.0-only licence of the project instead of MIT.
+- The packages now install the SWH LADSPA plugins the software equalizer needs.
+- The noise cancelling install hints no longer name a package that does not exist on Debian and Ubuntu, nor point Arch users to the AUR.
+- Arctis 7 (2018 and 2019) is now detected, and its dongle is no longer flooded with retries until it drops off USB (#101).
+- The GUI no longer crashes on start when `QT_PLUGIN_PATH` points to the system Qt plugins (#103).
 - Arctis Nova 5 / 5X: equalizer writes now use the band layout the headset accepts — band data directly after the `0x33`/`0x34` command, with no connection byte, and little-endian frequencies — so a curve reads back exactly as written (checked on a real Nova 5). Other headsets sharing the same encoder are unchanged.
 
 ## [3.0.0-rc1]

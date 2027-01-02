@@ -1,10 +1,12 @@
 Source: linux-arctis-manager
 Section: utils
 Priority: optional
-Maintainer: Giacomo Furlan <g.furlan@accenture.com>
+Maintainer: Giacomo Furlan <git@giacomofurlan.name>
 Build-Depends: debhelper-compat (= 13),
                curl,
                mold,
+               cmake,
+               g++,
                pkg-config,
                libudev-dev,
                libssl-dev,
@@ -21,10 +23,12 @@ Package: linux-arctis-manager
 Architecture: amd64
 Depends: ${shlibs:Depends},
          ${misc:Depends},
+         ${lam:PySide},
          python3,
          libcap2-bin,
          libpulse0,
          hicolor-icon-theme
+Recommends: swh-plugins, ${lam:PySideRecommends}
 Suggests: python3-torch, wireplumber
 Description: SteelSeries Arctis manager for Linux
  Replaces the SteelSeries GG software to manage SteelSeries Arctis headsets

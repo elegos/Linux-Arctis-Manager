@@ -7,6 +7,8 @@ whichever daemon is running over the same D-Bus interface, so there is no
 settings-format migration to do — this is a service-swap, not a data
 migration.
 
+The [guided installer](install.md#guided-installer) does all of this for you. To do it by hand:
+
 ## Steps
 
 1. **Stop and disable the v2 service.**
