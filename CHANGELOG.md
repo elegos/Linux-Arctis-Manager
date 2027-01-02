@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The noise cancelling install hints no longer name a package that does not exist on Debian and Ubuntu, nor point Arch users to the AUR.
 - Arctis 7 (2018 and 2019) is now detected, and its dongle is no longer flooded with retries until it drops off USB (#101).
 - The GUI no longer crashes on start when `QT_PLUGIN_PATH` points to the system Qt plugins (#103).
+- Arctis Nova 5 / 5X: equalizer writes now use the band layout the headset accepts — band data directly after the `0x33`/`0x34` command, with no connection byte, and little-endian frequencies — so a curve reads back exactly as written (checked on a real Nova 5). Other headsets sharing the same encoder are unchanged.
 
 ## [3.0.0-rc1]
 
