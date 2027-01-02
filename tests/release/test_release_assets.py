@@ -46,9 +46,10 @@ def test_sums_cover_every_shipped_asset_by_basename(tmp_path: Path) -> None:
     _tree(tmp_path, SHIPPED + DROPPED)
     lines = _run("sums", str(tmp_path)).splitlines()
     got = {name: digest for digest, name in (line.split("  ", 1) for line in lines)}
-    assert set(got) == {Path(n).name for n in SHIPPED}
+    # "~" becomes "." as it does in the asset names on GitHub.
+    assert set(got) == {Path(n).name.replace("~", ".") for n in SHIPPED}
     for n in SHIPPED:
-        assert got[Path(n).name] == hashlib.sha256(n.encode()).hexdigest()
+        assert got[Path(n).name.replace("~", ".")] == hashlib.sha256(n.encode()).hexdigest()
 
 
 def test_sums_exclude_the_checksum_files_themselves(tmp_path: Path) -> None:

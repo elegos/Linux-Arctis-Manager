@@ -259,6 +259,14 @@ pub enum TransformDef {
         scale: f64,
         offset: f64,
     },
+    /// Rescale a raw `min..=max` level to a 0–100 integer, clamping values
+    /// outside the range. With `zero_is_full`, a raw 0 reads as 100.
+    RangeToPercent {
+        min: u8,
+        max: u8,
+        #[serde(default)]
+        zero_is_full: bool,
+    },
 }
 
 // ── Sync event types ──────────────────────────────────────────────────────────
@@ -1287,6 +1295,49 @@ mod nova_yaml_tests {
             return None; // skip when not present (CI without device-configs)
         }
         Some(load(&path, &[dir.as_path()]).unwrap_or_else(|e| panic!("{name} must parse: {e}")))
+    }
+
+    #[test]
+    fn arctis_7_chatmix_wire_values_map_to_percentages() {
+        use crate::api_executor::ApiExecutor;
+        use crate::codec::FieldValue;
+        use crate::sync_dispatcher::EventValue;
+        use crate::sync_reader::SyncReader;
+
+        let Some(cfg) = load_tier2_device("arctis_7.yaml") else {
+            return;
+        };
+        let reader = SyncReader::new(&cfg);
+        let entry = reader
+            .entries()
+            .iter()
+            .find(|e| e.struct_name == "game_chat_status")
+            .expect("game_chat_status sync_read entry");
+
+        // Dial values run from 191 (muted) to 255 (full); 0 also means full.
+        for (wire, percent) in [(0u8, 100u8), (191, 0), (220, 45), (255, 100)] {
+            let fields = ApiExecutor::new(&cfg)
+                .parse_response("game_chat_status", &[0x06, 0x24, wire, wire])
+                .unwrap_or_else(|e| panic!("{wire}: {e}"));
+            let events = reader.map_entry(entry, &fields).unwrap();
+            for name in ["game", "chat"] {
+                assert_eq!(
+                    events[0].fields.get(name),
+                    Some(&EventValue::Field(FieldValue::U8(percent))),
+                    "{name} wire value {wire}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn arctis_7_talks_on_interface_5() {
+        let Some(cfg) = load_tier2_device("arctis_7.yaml") else {
+            return;
+        };
+        let hid = cfg.device.unwrap().hid.unwrap();
+        assert_eq!(hid.command_interface.unwrap().interface, 5);
+        assert_eq!(hid.sync_interface.unwrap().interface, 5);
     }
 
     #[test]

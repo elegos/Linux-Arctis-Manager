@@ -3,7 +3,8 @@ Version:        3.0.0~rc1
 Release:        1%{?dist}
 Summary:        SteelSeries Arctis manager for Linux
 
-License:        MIT
+# BSD-3-Clause: the rnnoise library inside the bundled LADSPA plugin.
+License:        GPL-3.0-only AND BSD-3-Clause
 URL:            https://github.com/elegos/Linux-Arctis-Manager
 Source0:        %{name}-%{version}.tar.gz
 
@@ -39,28 +40,18 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  mold
+# The RNNoise LADSPA plugin is not packaged by Fedora: built and shipped here.
+BuildRequires:  cmake
+BuildRequires:  gcc-c++
+# Not pulled in by gcc-c++ on every release, and the plugin links with it.
+BuildRequires:  libatomic
+BuildRequires:  curl
 
-# Fedora 45+ (and rawhide) default `python3` to 3.15, which PySide6 has no
-# published wheel for yet (confirmed via a real COPR build failure: "Could
-# not find a version that satisfies the requirement pyside6>=6.10.1...
-# Requires-Python >=3.9,<3.15" on every release up to the latest). Force
-# the parallel-installable python3.14 stack there instead until PySide6
-# catches up; F43/44 keep the distro's own python3 (3.13/3.14, already
-# compatible). python3_bin (below) feeds Makefile's PYTHON3 override so the
-# venv is actually built with the right interpreter, not just BuildRequires'd -
-# and Requires below has to track the same interpreter, since the venv's
-# own python3.X shared-lib dependency is excluded from rpm's automatic
-# dependency generator (see __requires_exclude_from above) and won't be
-# picked up any other way.
-%if 0%{?fedora} >= 45
-BuildRequires:  python3.14
-BuildRequires:  python3.14-devel
-%global python3_bin %{_bindir}/python3.14
-%else
+# The GUI runs on the distro's PySide6 (every supported Fedora ships one), so
+# the venv only carries the other Python dependencies.
 BuildRequires:  python3
 BuildRequires:  python3-pip
-%global python3_bin %{_bindir}/python3
-%endif
+BuildRequires:  python3-pyside6 >= 6.8
 
 BuildRequires:  systemd-devel
 BuildRequires:  openssl-devel
@@ -70,14 +61,15 @@ BuildRequires:  libcap
 BuildRequires:  glib2
 BuildRequires:  pulseaudio-libs-devel
 
-%if 0%{?fedora} >= 45
-Requires:       python3.14
-%else
 Requires:       python3
-%endif
+Requires:       python3-pyside6 >= 6.8
+Recommends:     qt6-qtwayland
 Requires:       libcap
 Requires:       pulseaudio-libs
 Requires:       hicolor-icon-theme
+
+# The software EQ is built on the SWH LADSPA plugins (mbeq_1197).
+Recommends:     ladspa-swh-plugins
 
 # Only needed for the AI voice changer's one-shot .pth -> ONNX voice-model
 # conversion tool (E10-S6a/S7) — a soft dependency since the rest of the
@@ -154,13 +146,13 @@ GNOME Shell 45+ (ES-module extensions) only.
 %autosetup -n %{name}-%{version}
 
 %build
-make build PREFIX=/usr PYTHON3=%{python3_bin}
+make build PREFIX=/usr PYSIDE=system RNNOISE=bundled
 
 %install
 # LIBDIR: the Makefile defaults to $(PREFIX)/lib (correct for Arch/Debian,
 # which don't split lib/lib64); Fedora's own convention is %{_libdir}
 # (/usr/lib64 on x86_64), which %files below actually references.
-make install DESTDIR=%{buildroot} PREFIX=/usr LIBDIR=%{_libdir} PYTHON3=%{python3_bin}
+make install DESTDIR=%{buildroot} PREFIX=/usr LIBDIR=%{_libdir} PYSIDE=system RNNOISE=bundled
 
 %post
 # setcap cannot be applied during %%install (buildroot is not the live fs).
@@ -232,5 +224,5 @@ fi
   leading report_id field, and the sync-read reply matcher couldn't tell
   a real reply from an unsolicited notification sharing the same report ID
 
-* Tue Aug 25 2026 Giacomo Furlan <g.furlan@accenture.com> - 3.0.0~alpha1-1
+* Tue Aug 25 2026 Giacomo Furlan <git@giacomofurlan.name> - 3.0.0~alpha1-1
 - Initial v3 package: Rust daemon + Python Qt6 GUI, lam-cli removed
