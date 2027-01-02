@@ -285,12 +285,12 @@ structs:
       - {name: unused3,                type: uint8}
       - {name: unused4,                type: uint8}
 
-  # Firmware versions and serial number, verified on a Nova 5 (dongle
+  # Firmware versions, verified on a Nova 5 (dongle
   # firmware 0.1.22.0, headset 1.7). `0x10`: 12 ASCII bytes at [1..12] for
   # the dongle ("0.01.022.000"), 12 at [25..36] for the headset (all zeros
-  # while it's off or out of range — read back as an empty string). `0x12`:
-  # 19 ASCII digits from [1]. Replies aren't zero-cleared after that, so the
-  # strings are sized rather than read to the end of the report.
+  # while it's off or out of range — read back as an empty string). Replies
+  # aren't zero-cleared after that, so the strings are sized rather than read
+  # to the end of the report.
   firmware_version:
     outgoing:
       - {name: report_id, type: uint8, constant: 0x00}
@@ -301,15 +301,6 @@ structs:
       - {name: dongle_firmware,  type: varstring, size: 12}
       - {name: unused,           type: bytearray, size: 12}
       - {name: headset_firmware, type: varstring, size: 12}
-
-  serial_number:
-    outgoing:
-      - {name: report_id, type: uint8, constant: 0x00}
-      - {name: command,   type: uint8, constant: 0x12}
-    incoming:
-      - {name: report_id,     type: uint8,     constant: 0x00}
-      - {name: command,       type: uint8,     constant: 0x12}
-      - {name: serial_number, type: varstring, size: 19}
 
 apis:
   mic_volume:
@@ -349,9 +340,6 @@ apis:
     read: {transport: HID_IO, chunk_size: 65}
 
   firmware_version:
-    read: {transport: HID_IO, chunk_size: 65}
-
-  serial_number:
     read: {transport: HID_IO, chunk_size: 65}
 
   # 600ms gap between the name/preset announce and the band-data message,
@@ -453,10 +441,6 @@ sync_read:
     maps:
       - emit: firmware_version_changed
         fields: [dongle_firmware, headset_firmware]
-
-  - struct: serial_number
-    maps:
-      - {emit: serial_number_changed, field: serial_number}
 
   - struct: wireless_mode_status
     maps:

@@ -1271,7 +1271,7 @@ sync_events:
         let _ = tokio::time::timeout(Duration::from_millis(500), task).await;
     }
 
-    // ── Arctis Nova 5: firmware versions and serial number ─────────────────
+    // ── Arctis Nova 5: firmware versions ─────────────────
 
     /// Reads `api_name` from the shipped Nova 5 config against an unnumbered
     /// `reply` (command byte first, as on hardware) and returns its fields.
@@ -1336,20 +1336,6 @@ sync_events:
         assert_eq!(
             events[0].fields["dongle_firmware"],
             EventValue::Field(FieldValue::Str("0.01.022.000".into()))
-        );
-    }
-
-    /// Arctis Nova 5 serial number: 19 ASCII digits from [1], stale tail
-    /// after them (digits here are made up).
-    #[tokio::test]
-    async fn arctis_nova_5_serial_number_read() {
-        let mut reply = [b'7'; 64];
-        reply[0] = 0x12;
-        reply[1..20].copy_from_slice(b"1234567890123456789");
-        let fields = nova_5_read("serial_number", reply).await;
-        assert_eq!(
-            fields["serial_number"],
-            FieldValue::Str("1234567890123456789".into())
         );
     }
 
