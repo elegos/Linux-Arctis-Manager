@@ -347,7 +347,10 @@ apis:
   wireless_mode_status:
     read: {transport: HID_IO, chunk_size: 65}
 
+  # The headset keeps the value and QuickSwitch changes it, so the daemon
+  # must not re-apply an older choice.
   audio_mode:
+    device_owned: true
     write: {transport: HID_IO, chunk_size: 65}
 
   get_audio_mode:
@@ -471,7 +474,9 @@ sync_read:
   # Raw 0/1 (no label transform), so the value matches the `audio_mode`
   # setting's `values_mapping` keys both in the settings combo box and on
   # the status page.
+  # Optional: not checked on the Nova 5X models sharing this config.
   - struct: get_audio_mode
+    optional: true
     maps:
       - {emit: audio_mode_changed, field: audio_mode}
 

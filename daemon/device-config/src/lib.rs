@@ -235,6 +235,11 @@ pub struct ApiDef {
     /// actions through the dedicated `TriggerAction` method.
     #[serde(default)]
     pub action: bool,
+    /// The headset keeps this setting itself and can change it on its own
+    /// (e.g. from a hardware button): it is written when the user sets it,
+    /// but never saved and re-applied by the daemon.
+    #[serde(default)]
+    pub device_owned: bool,
 }
 
 // ── Transform types ───────────────────────────────────────────────────────────
@@ -343,6 +348,11 @@ pub struct SyncReadEntry {
     #[serde(rename = "struct")]
     pub struct_name: String,
     pub maps: Vec<SyncReadMap>,
+    /// A failed read is logged and skipped instead of aborting the device
+    /// initialisation. For values not every model sharing a config is known
+    /// to answer.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 // ── Lifecycle types ───────────────────────────────────────────────────────────

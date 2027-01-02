@@ -206,11 +206,13 @@ impl SettingsInterface {
             (api, fv)
         };
 
+        let persist;
         let sent = {
             let state = self.state.lock().await;
             let Some(entry) = state.primary_device().filter(|e| !e.status.is_empty()) else {
                 return false;
             };
+            persist = is_persisted_setting(&entry.config, &api_name);
             // For multi-field structs, populate sibling fields from current status.
             let values = build_write_values(
                 &entry.config,
@@ -239,7 +241,7 @@ impl SettingsInterface {
                     (0, 0)
                 }
             };
-            if vid != 0 || pid != 0 {
+            if persist && (vid != 0 || pid != 0) {
                 let file_path =
                     device_persistence::settings_file_path(&self.settings_base_dir, vid, pid);
                 let mut overrides = device_persistence::load_device_settings(&file_path);
@@ -2505,6 +2507,16 @@ pub(crate) fn find_api_for_field(config: &DeviceConfig, field_name: &str) -> Opt
     None
 }
 
+/// Whether a value written to `api_name` is saved, to be re-applied on the
+/// next initialisation.
+fn is_persisted_setting(config: &DeviceConfig, api_name: &str) -> bool {
+    !config
+        .apis
+        .as_ref()
+        .and_then(|apis| apis.get(api_name))
+        .is_some_and(|api| api.device_owned)
+}
+
 /// Resolve a setting key to the wire name of the field it addresses in
 /// `api_name`'s write struct (the name the codec expects its values under).
 pub(crate) fn wire_field_name(
@@ -3099,6 +3111,14 @@ mod tests {
     }
 
     #[test]
+    fn nova_5_audio_mode_is_not_persisted() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../device-configs");
+        let config = device_config::load(&dir.join("nova_5.yaml"), &[dir.as_path()]).unwrap();
+        assert!(!is_persisted_setting(&config, "audio_mode"));
+        assert!(is_persisted_setting(&config, "wireless_mode"));
+    }
+
+    #[test]
     fn find_api_for_field_found() {
         use std::collections::HashMap as Map;
 
@@ -3129,6 +3149,7 @@ mod tests {
                     payload_transform_args: None,
                 })),
                 action: false,
+                device_owned: false,
             },
         );
         let config = DeviceConfig {
@@ -3432,6 +3453,7 @@ apis:
                     payload_transform_args: None,
                 })),
                 action: true,
+                device_owned: false,
             },
         );
 
@@ -3479,6 +3501,7 @@ apis:
                     payload_transform_args: None,
                 })),
                 action: true,
+                device_owned: false,
             },
         );
 

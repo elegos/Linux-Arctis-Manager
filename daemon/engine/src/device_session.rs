@@ -84,7 +84,14 @@ impl DeviceSession {
                     .map_err(EngineError::Api)?
             };
 
-            let (response, stray_events) = self.execute_read_op(&read_op).await?;
+            let (response, stray_events) = match self.execute_read_op(&read_op).await {
+                Ok(reply) => reply,
+                Err(e) if entry.optional => {
+                    warn!("optional sync_read '{}' failed: {e}", entry.struct_name);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             events.extend(stray_events);
 
             let fields = {

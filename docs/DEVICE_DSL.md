@@ -185,6 +185,12 @@ apis:
       payload_transform: builtin:transform_bitmap_sub_payload
 ```
 
+### `device_owned: true`
+
+For a setting the headset stores itself and can change on its own (e.g. from a
+hardware button). The daemon writes it when the user sets it, but does not save
+it, so an older choice is never re-applied over the headset's current one.
+
 ### Transport types
 
 | Transport | Spec name | Typical use |
@@ -362,6 +368,9 @@ sync_events:
 ---
 
 ## Section: `sync_read`
+
+An entry flagged `optional: true` is skipped, with a warning, when its read
+fails; any other failed read aborts the device initialisation.
 
 Describes how to populate the full device state at startup by reading bulk-settings structs (audio, UX, wireless). Each source struct is read once and its fields are mapped to named engine events, using the same transforms defined in `transforms:`.
 
