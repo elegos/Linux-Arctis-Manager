@@ -138,11 +138,11 @@ Linux Arctis Manager is a community-driven project - the more hardware data and 
 Join us on:
 
 - [Discord](https://discord.gg/FXfvUXWXt4)
-- [Fluxer](https://fluxer.gg/beALFGJK)
+- [Fluxer](https://chat.giacomofurlan.name/invite/vGeBt9Jp)
 
 ### Missing a Device?
 
-If your headset isn't listed in the support table, we likely just need your hardware IDs to get started. Open **Diagnostics** (bottom of the sidebar): it shows what the app sees and, for a device it doesn't support yet, opens a pre-filled request. You can also [open a new-device request](https://github.com/elegos/Linux-Arctis-Manager/issues/new?template=new-device.yml) by hand, or ask on [Discord](https://discord.gg/FXfvUXWXt4) or [Fluxer](https://fluxer.gg/beALFGJK).
+If your headset isn't listed in the support table, we likely just need your hardware IDs to get started. Open **Diagnostics** (bottom of the sidebar): it shows what the app sees and, for a device it doesn't support yet, opens a pre-filled request. You can also [open a new-device request](https://github.com/elegos/Linux-Arctis-Manager/issues/new?template=new-device.yml) by hand, or ask on [Discord](https://discord.gg/FXfvUXWXt4) or [Fluxer](https://chat.giacomofurlan.name/invite/vGeBt9Jp).
 
 ---
 
