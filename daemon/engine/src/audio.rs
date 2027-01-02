@@ -7,7 +7,7 @@ use std::fmt;
 
 use serde::Serialize;
 use tokio::process::Command;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 pub const MEDIA_SINK: &str = "Arctis_Media";
 pub(crate) const CHAT_SINK: &str = "Arctis_Chat";
@@ -359,6 +359,10 @@ pub async fn unload_module_by_id(id: u32) -> Result<(), AudioError> {
 /// dial movement.  The loopbacks are identified by the module ids in `setup`
 /// (module args are not reliably preserved by PipeWire).
 pub async fn set_chatmix(setup: &AudioSetup, game: u8, chat: u8) {
+    if !is_chatmix_reading(game, chat) {
+        debug!("audio: ignoring an all-zero chatmix report");
+        return;
+    }
     let inputs = match pactl(&["--format=json", "list", "sink-inputs"]).await {
         Ok(out) => parse_sink_input_owners_json(&out),
         Err(e) => {
@@ -381,6 +385,13 @@ pub async fn set_chatmix(setup: &AudioSetup, game: u8, chat: u8) {
             warn!("audio: chatmix volume for {sink}: {e}");
         }
     }
+}
+
+/// A ChatMix balance never turns both sides off, so `0`/`0` means the headset
+/// has no value to report (seen on an Arctis Nova 5). Applying it would mute
+/// all the audio going to the headset.
+fn is_chatmix_reading(game: u8, chat: u8) -> bool {
+    game != 0 || chat != 0
 }
 
 /// Sink-input index owned by loopback module `module`.
@@ -808,6 +819,14 @@ async fn try_find_physical_source() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_all_zero_chatmix_report_is_ignored() {
+        assert!(!is_chatmix_reading(0, 0));
+        assert!(is_chatmix_reading(100, 0));
+        assert!(is_chatmix_reading(0, 100));
+        assert!(is_chatmix_reading(100, 100));
+    }
 
     fn app(name: &str, bin: Option<&str>) -> ChatApp {
         ChatApp {

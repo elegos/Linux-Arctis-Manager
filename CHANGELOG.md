@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An all-zero ChatMix report no longer mutes all the audio going to the headset (seen on an Arctis Nova 5).
 - The signed `SHA256SUMS` lists the `.deb` and `.rpm` packages under the names they are downloaded with, so checking them by hand no longer skips them.
 - Package metadata declares the GPL-3.0-only licence of the project instead of MIT.
 - The packages now install the SWH LADSPA plugins the software equalizer needs.
